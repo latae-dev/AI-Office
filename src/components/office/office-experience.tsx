@@ -4,13 +4,15 @@ import dynamic from "next/dynamic";
 import { useMemo, useState, type ReactElement } from "react";
 
 const ONBOARDING_DISMISSED_KEY = "aioffice.onboarding.dismissed";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { AgentPanel } from "@/components/hud/agent-panel";
 import { AgentRoster } from "@/components/hud/agent-roster";
 import { CameraToolbar } from "@/components/hud/camera-toolbar";
-import { ProjectPanel } from "@/components/hud/project-panel";
+import { ProjectPanel, type ProjectShelf } from "@/components/hud/project-panel";
 import { TopBar } from "@/components/hud/top-bar";
+import { WorkflowHud } from "@/components/hud/workflow-hud";
 import { useOfficeStream } from "@/hooks/use-office-stream";
+import { useWorkflowPipeline } from "@/hooks/use-workflow-pipeline";
 import type { CameraView } from "@/types/office";
 
 const OfficeCanvas = dynamic(
@@ -20,10 +22,12 @@ const OfficeCanvas = dynamic(
 
 export function OfficeExperience(): ReactElement {
   const t = useTranslations();
+  const locale = useLocale();
   const [projectId, setProjectId] = useState<string | undefined>(undefined);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [cameraView, setCameraView] = useState<CameraView>("OVERVIEW");
   const [mobilePanel, setMobilePanel] = useState<"projects" | "agent" | null>(null);
+  const [projectShelf, setProjectShelf] = useState<ProjectShelf>("active");
   const [onboardingDismissed, setOnboardingDismissed] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -35,8 +39,10 @@ export function OfficeExperience(): ReactElement {
     errorKey,
     live,
     activeHandoff,
+    activeDelivery,
     completeHandoff,
   } = useOfficeStream(projectId);
+  useWorkflowPipeline(snapshot, activeHandoff);
 
   const selectedAgent = useMemo(
     () => snapshot?.agents.find((agent) => agent.id === selectedAgentId) ?? null,
@@ -47,9 +53,25 @@ export function OfficeExperience(): ReactElement {
       return null;
     }
     const from = snapshot.agents.find((agent) => agent.id === activeHandoff.fromAgentId);
-    const to = snapshot.agents.find((agent) => agent.id === activeHandoff.toAgentId);
-    return from && to ? { from, to } : null;
-  }, [activeHandoff, snapshot]);
+    const toNames = activeDelivery
+      .map((item) =>
+        item.toAgentId
+          ? snapshot.agents.find((agent) => agent.id === item.toAgentId)?.name
+          : null,
+      )
+      .filter((name): name is string => Boolean(name));
+    return from
+      ? {
+          from,
+          to:
+            toNames.length > 0
+              ? new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
+                  toNames,
+                )
+              : null,
+        }
+      : null;
+  }, [activeDelivery, activeHandoff, locale, snapshot]);
 
   const selectAgent = (agentId: string | null): void => {
     setSelectedAgentId(agentId);
@@ -63,6 +85,19 @@ export function OfficeExperience(): ReactElement {
     setProjectId(selectedProjectId);
     setSelectedAgentId(null);
     setCameraView("OVERVIEW");
+    const selected = snapshot?.projects.find((project) => project.id === selectedProjectId);
+    if (selected?.currentStage === "DONE") {
+      setProjectShelf("archive");
+    } else {
+      setProjectShelf("active");
+    }
+  };
+
+  const openArchive = (): void => {
+    setProjectShelf("archive");
+    setMobilePanel("projects");
+    setSelectedAgentId(null);
+    setCameraView("OVERVIEW");
   };
 
   const dismissOnboarding = (): void => {
@@ -72,6 +107,7 @@ export function OfficeExperience(): ReactElement {
 
   const openProjectCreation = (): void => {
     dismissOnboarding();
+    setProjectShelf("active");
     setMobilePanel("projects");
   };
 
@@ -103,12 +139,19 @@ export function OfficeExperience(): ReactElement {
     <div className="relative h-full w-full overflow-hidden bg-slate-950">
       <OfficeCanvas
         agents={snapshot.agents}
-        currentStage={snapshot.selectedProject?.currentStage ?? null}
         selectedAgentId={selectedAgentId}
         cameraView={cameraView}
         activeHandoff={activeHandoff}
-        onHandoffComplete={completeHandoff}
+        activeDelivery={activeDelivery}
+        selectedProject={snapshot.selectedProject}
+        onHandoffComplete={(handoffId) => {
+          if (activeHandoff?.id === handoffId && activeHandoff.kind === "ARCHIVE") {
+            openArchive();
+          }
+          completeHandoff(handoffId);
+        }}
         onSelectAgent={selectAgent}
+        onOpenArchive={openArchive}
       />
       <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(circle_at_center,transparent_35%,rgba(2,4,12,0.5)_100%)]" />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-px bg-gradient-to-r from-transparent via-cyan-300/70 to-transparent" />
@@ -118,10 +161,17 @@ export function OfficeExperience(): ReactElement {
           role="status"
           aria-live="polite"
         >
-          {t("hud.handoff", {
-            from: handoffAgents.from.name,
-            to: handoffAgents.to.name,
-          })}
+          {t(
+            activeHandoff?.kind === "ARCHIVE"
+              ? "hud.archiveWalk"
+              : activeHandoff?.kind === "REWORK"
+                ? "hud.qaRework"
+                : "hud.handoff",
+            {
+              from: handoffAgents.from.name,
+              to: handoffAgents.to ?? t("hud.openArchive"),
+            },
+          )}
         </div>
       ) : null}
       {!snapshot.selectedProject && !onboardingDismissed ? (
@@ -165,12 +215,8 @@ export function OfficeExperience(): ReactElement {
           </section>
         </>
       ) : null}
-      <TopBar
-        live={live}
-        currentStage={snapshot.selectedProject?.currentStage ?? null}
-        projectName={snapshot.selectedProject?.name ?? null}
-      />
-      <div className="absolute left-1/2 top-20 z-20 -translate-x-1/2 lg:bottom-20 lg:top-auto">
+      <TopBar live={live} />
+      <div className="absolute left-1/2 top-20 z-20 -translate-x-1/2">
         <CameraToolbar
           view={cameraView}
           canFocusAgent={Boolean(selectedAgentId)}
@@ -181,6 +227,8 @@ export function OfficeExperience(): ReactElement {
         <ProjectPanel
           projects={snapshot.projects}
           selectedProject={snapshot.selectedProject}
+          shelf={projectShelf}
+          onShelfChange={setProjectShelf}
           onSelectProject={selectProject}
           onCreated={selectProject}
         />
@@ -195,15 +243,21 @@ export function OfficeExperience(): ReactElement {
         />
       </div>
       <div
-        className={`absolute bottom-16 left-1/2 z-20 -translate-x-1/2 md:hidden lg:bottom-4 lg:flex ${
+        className={`absolute bottom-16 left-1/2 z-20 -translate-x-1/2 md:hidden lg:bottom-20 lg:flex ${
           mobilePanel ? "hidden lg:flex" : "flex"
         }`}
       >
         <AgentRoster
           agents={snapshot.agents}
-          currentStage={snapshot.selectedProject?.currentStage ?? null}
+          project={snapshot.selectedProject}
           selectedAgentId={selectedAgentId}
           onSelectAgent={(agentId) => selectAgent(agentId)}
+        />
+      </div>
+      <div className="absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 lg:block">
+        <WorkflowHud
+          currentStage={snapshot.selectedProject?.currentStage ?? null}
+          projectName={snapshot.selectedProject?.name ?? null}
         />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center md:hidden">
@@ -211,6 +265,8 @@ export function OfficeExperience(): ReactElement {
           <ProjectPanel
             projects={snapshot.projects}
             selectedProject={snapshot.selectedProject}
+            shelf={projectShelf}
+            onShelfChange={setProjectShelf}
             onSelectProject={selectProject}
             onCreated={selectProject}
           />

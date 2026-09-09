@@ -82,14 +82,6 @@ export class TaskRepository {
       data: { status: "BLOCKED", version: { increment: 1 } },
     });
   }
-
-  isRoleDone(projectId: string, assigneeRole: AgentRole): Promise<boolean> {
-    return this.db.task
-      .findFirst({
-        where: { projectId, assigneeRole, status: "DONE" },
-      })
-      .then((task) => task !== null);
-  }
 }
 
 export function taskRepository(db: DbClient = prisma): TaskRepository {

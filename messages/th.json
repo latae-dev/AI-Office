@@ -52,6 +52,12 @@
   },
   "hud": {
     "projects": "โปรเจกต์",
+    "projectShelf": "คลังโปรเจกต์",
+    "activeProjects": "กำลังทำ",
+    "archivedProjects": "คลัง",
+    "noArchivedProjects": "ยังไม่มีโปรเจกต์ที่เสร็จ",
+    "storedArtifacts": "ผลงานที่เก็บไว้",
+    "openArchive": "คลังโปรเจกต์",
     "commandCenter": "ศูนย์บัญชาการ AI",
     "missionQueue": "คิวภารกิจ",
     "noActiveProject": "ยังไม่ได้เลือกโปรเจกต์",
@@ -70,15 +76,46 @@
     "tasks": "งาน",
     "team": "ทีมเอเจนต์",
     "ready": "พร้อม",
+    "building": "กำลังทำงาน",
+    "fixingBug": "กำลังแก้บั๊ก",
+    "waitingBugfix": "รอแก้บั๊ก",
+    "delivering": "กำลังส่งงาน",
+    "deliveringBug": "กำลังส่งบั๊ก",
     "handoff": "{from} กำลังเดินส่งงานให้ {to}",
+    "qaRework": "{from} พบบั๊ก ส่งกลับ {to}",
+    "archiveWalk": "{from} กำลังนำโปรเจกต์เข้าคลัง",
+    "qaBugAlert": "พบบั๊ก",
     "mobileNavigation": "เมนูสำนักงาน",
     "noProjects": "ยังไม่มีโปรเจกต์ สร้างงานแรกให้ทีมได้เลย",
     "noTasks": "ยังไม่มีงานในโปรเจกต์นี้",
     "agent": "เอเจนต์",
+    "agentStatus": "สถานะ Agent",
     "agentProfile": "ข้อมูลเอเจนต์",
-    "selectAgent": "เลือกเอเจนต์ในห้องหรือจากรายชื่อทีมเพื่อดูรายละเอียด",
+    "selectAgent": "คลิก Agent ในฉากหรือรายชื่อเพื่อดูสถานะ",
     "currentTask": "งานปัจจุบัน",
+    "lastRound": "รอบล่าสุด",
+    "progress": "ความคืบหน้า",
     "latestArtifact": "ผลงานล่าสุด",
+    "noCurrentTask": "ยังไม่มีงาน",
+    "statusLive": {
+      "IDLE": "ว่างที่โต๊ะ",
+      "WORKING": "ได้รับคำสั่ง • กำลังทำงาน",
+      "BUILDING": "กำลังพัฒนางาน",
+      "BLOCKED": "ติดขัด • รอแก้ไข",
+      "REVIEWING": "กำลังรีวิวผลงาน",
+      "READY": "พร้อมรับงานในคิวนี้",
+      "FIXING_BUG": "ได้รับบั๊ก • กำลังแก้",
+      "READY_BUGFIX": "พร้อมแก้บั๊กที่ QA ส่งกลับ",
+      "WAITING_BUGFIX": "รอแก้บั๊กที่ QA ส่งกลับ"
+    },
+    "roleDuty": {
+      "PRODUCT_MANAGER": "เขียนสเปกและเป้าหมายผลิตภัณฑ์",
+      "UX_UI_DESIGNER": "ออกแบบประสบการณ์และหน้าจอ",
+      "ARCHITECT": "ออกแบบสถาปัตยกรรมระบบ",
+      "FRONTEND_DEVELOPER": "พัฒนาส่วนติดต่อผู้ใช้",
+      "BACKEND_DEVELOPER": "พัฒนา API และข้อมูล",
+      "QA_TESTER": "ทดสอบและสรุปคุณภาพงาน"
+    },
     "runAgent": "ให้ Agent คนนี้ทำงาน",
     "running": "กำลังเรียก LLM…",
     "llmMode": {
@@ -89,7 +126,9 @@
     "connectionLive": "เชื่อมต่อสด",
     "connectionOff": "ออฟไลน์",
     "noArtifact": "ยังไม่มีชิ้นงาน",
-    "workflow": "ขั้นตอนการทำงาน"
+    "workflow": "ขั้นตอนการทำงาน",
+    "openPreview": "เปิดพรีวิวหน้าเว็บ",
+    "downloadDelivery": "ดาวน์โหลด ZIP"
   },
   "loading": {
     "office": "กำลังโหลดสำนักงาน…"
@@ -111,6 +150,8 @@
     "llmNotConfigured": "ยังไม่ได้ตั้งค่า LLM",
     "llmFailed": "เรียก LLM ไม่สำเร็จ",
     "runTimedOut": "การทำงานหมดเวลาและถูกกู้คืนแล้ว",
-    "loadFailed": "โหลดข้อมูลสำนักงานไม่สำเร็จ"
+    "loadFailed": "โหลดข้อมูลสำนักงานไม่สำเร็จ",
+    "noDeliveryFiles": "ยังไม่มีไฟล์สำหรับส่งมอบ",
+    "previewNotReady": "ยังไม่มีหน้าพรีวิว"
   }
 }

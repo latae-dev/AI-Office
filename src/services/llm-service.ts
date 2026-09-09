@@ -11,6 +11,7 @@ export interface LlmCompletionInput {
   projectName: string;
   systemPrompt: string;
   userPrompt: string;
+  qaReportCount?: number;
 }
 
 export class LlmService {
@@ -25,7 +26,9 @@ export class LlmService {
 
     if (config.mode === "mock") {
       await delay(config.delayMs);
-      return generateMockCompletion(input.role, input.projectName);
+      return generateMockCompletion(input.role, input.projectName, {
+        qaReportCount: input.qaReportCount ?? 0,
+      });
     }
 
     const endpoint = `${config.baseUrl.replace(/\/$/, "")}/chat/completions`;

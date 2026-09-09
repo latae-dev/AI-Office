@@ -1,5 +1,6 @@
 import "server-only";
 
+import { reviewDelivery } from "@/domain/qa-review";
 import { canRoleWorkAtStage, artifactTypeForRole, onAgentCompleted, stageWhenAgentStarts } from "@/domain/workflow";
 import { isLlmConfigured } from "@/lib/env";
 import { nowUtc } from "@/lib/datetime";
@@ -33,6 +34,7 @@ export class OrchestratorService {
       const content = await llmService.complete({
         role: claimed.role,
         projectName: claimed.projectName,
+        qaReportCount: artifacts.filter((artifact) => artifact.type === "QA_REPORT").length,
         systemPrompt: systemPromptForRole(claimed.role),
         userPrompt: userPromptForRole(claimed.role, {
           projectName: claimed.projectName,
@@ -162,17 +164,24 @@ export class OrchestratorService {
 
       await tasks.updateStatus(claimed.taskId, "DONE");
 
-      const frontendDone =
-        claimed.role === "FRONTEND_DEVELOPER" ||
-        (await tasks.isRoleDone(claimed.projectId, "FRONTEND_DEVELOPER"));
-      const backendDone =
-        claimed.role === "BACKEND_DEVELOPER" ||
-        (await tasks.isRoleDone(claimed.projectId, "BACKEND_DEVELOPER"));
+      const frontendOpen = await tasks.findOpenByRole(
+        claimed.projectId,
+        "FRONTEND_DEVELOPER",
+      );
+      const backendOpen = await tasks.findOpenByRole(
+        claimed.projectId,
+        "BACKEND_DEVELOPER",
+      );
+      const qa = await this.reviewQaIfNeeded(claimed, artifacts);
 
       const completion = onAgentCompleted({
         role: claimed.role,
         projectName: claimed.projectName,
-        development: { frontendDone, backendDone },
+        development: {
+          frontendDone: frontendOpen === null,
+          backendDone: backendOpen === null,
+        },
+        qa,
       });
 
       await projects.updateStage(claimed.projectId, completion.nextStage);
@@ -218,6 +227,40 @@ export class OrchestratorService {
     } catch {
       logger.error("Failed to persist agent run failure", { runId: claimed.runId });
     }
+  }
+
+  private async reviewQaIfNeeded(
+    claimed: ClaimedWork & { content: string },
+    artifacts: ReturnType<typeof artifactRepository>,
+  ): Promise<
+    | {
+        passed: boolean;
+        reworkRoles: Array<"FRONTEND_DEVELOPER" | "BACKEND_DEVELOPER">;
+        errorLog: string;
+        failCount: number;
+      }
+    | undefined
+  > {
+    if (claimed.role !== "QA_TESTER") {
+      return undefined;
+    }
+
+    const allArtifacts = await artifacts.findByProject(claimed.projectId);
+    const latest = (type: (typeof allArtifacts)[number]["type"]): string =>
+      allArtifacts.filter((artifact) => artifact.type === type).at(-1)?.content ?? "";
+    const review = reviewDelivery({
+      frontendContent: latest("FRONTEND_CODE"),
+      backendContent: latest("BACKEND_CODE"),
+      architectureContent: latest("ARCHITECTURE"),
+      qaReport: claimed.content,
+    });
+
+    return {
+      passed: review.passed,
+      reworkRoles: review.reworkRoles,
+      errorLog: review.errorLog,
+      failCount: allArtifacts.filter((artifact) => artifact.type === "QA_REPORT").length,
+    };
   }
 }
 

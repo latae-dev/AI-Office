@@ -44,6 +44,35 @@ export async function startAgentRun(projectId: string, agentId: string): Promise
   await readApiData(response);
 }
 
+export async function downloadProjectDelivery(projectId: string): Promise<void> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/delivery`);
+  if (!response.ok) {
+    throw new Error(await errorKeyFromResponse(response));
+  }
+  const blob = await response.blob();
+  const header = response.headers.get("Content-Disposition");
+  const filename = header?.match(/filename="([^"]+)"/)?.[1] ?? "delivery.zip";
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function projectPreviewUrl(projectId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/preview`;
+}
+
+async function errorKeyFromResponse(response: Response): Promise<string> {
+  try {
+    const payload: unknown = await response.json();
+    return extractErrorKey(payload);
+  } catch {
+    return "errors.internal";
+  }
+}
+
 export async function setLocale(locale: string): Promise<void> {
   const response = await fetch("/api/locale", {
     method: "POST",

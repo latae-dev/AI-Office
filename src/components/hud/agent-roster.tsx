@@ -2,20 +2,21 @@
 
 import { useTranslations } from "next-intl";
 import type { ReactElement } from "react";
-import { canRoleWorkAtStage } from "@/domain/workflow";
+import { hasClaimableWork } from "@/domain/workflow";
+import { isDeveloperFixingBugs } from "@/domain/handoff";
 import { statusColor } from "@/lib/client-api";
-import type { AgentDto, WorkflowStage } from "@/types/office";
+import type { AgentDto, ProjectDetailDto } from "@/types/office";
 
 interface AgentRosterProps {
   agents: AgentDto[];
-  currentStage: WorkflowStage | null;
+  project: ProjectDetailDto | null;
   selectedAgentId: string | null;
   onSelectAgent: (agentId: string) => void;
 }
 
 export function AgentRoster({
   agents,
-  currentStage,
+  project,
   selectedAgentId,
   onSelectAgent,
 }: AgentRosterProps): ReactElement {
@@ -28,19 +29,30 @@ export function AgentRoster({
     >
       {agents.map((agent) => {
         const ready =
-          currentStage !== null &&
-          currentStage !== "DONE" &&
-          canRoleWorkAtStage(agent.role, currentStage) &&
-          agent.status !== "WORKING";
+          project !== null &&
+          project.currentStage !== "DONE" &&
+          agent.status === "IDLE" &&
+          hasClaimableWork(agent.role, project.currentStage, project.tasks);
+        const fixingBug = isDeveloperFixingBugs(agent.role, project);
+        const building = agent.status === "WORKING" && !fixingBug;
+        const statusLabel = fixingBug
+          ? agent.status === "WORKING"
+            ? t("hud.fixingBug")
+            : t("hud.waitingBugfix")
+          : building
+            ? t("hud.building")
+            : t(`status.${agent.status}`);
         return (
         <button
           key={agent.id}
           type="button"
           aria-pressed={selectedAgentId === agent.id}
-          aria-label={`${agent.name}, ${t(`roles.${agent.role}`)}, ${t(`status.${agent.status}`)}`}
+          aria-label={`${agent.name}, ${t(`roles.${agent.role}`)}, ${statusLabel}`}
           className={`flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${
             selectedAgentId === agent.id
               ? "bg-gradient-to-r from-cyan-400/15 to-indigo-400/10 text-white ring-1 ring-cyan-300/25"
+              : fixingBug
+                ? "bg-red-400/[0.08] text-white ring-1 ring-red-300/25"
               : ready
                 ? "bg-emerald-400/[0.06] text-white ring-1 ring-emerald-300/20"
               : "text-slate-300 hover:bg-white/[0.07]"
@@ -49,12 +61,23 @@ export function AgentRoster({
         >
           <span
             className="h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor]"
-            style={{ backgroundColor: statusColor(agent.status), color: statusColor(agent.status) }}
+            style={{
+              backgroundColor: fixingBug ? "#f87171" : statusColor(agent.status),
+              color: fixingBug ? "#f87171" : statusColor(agent.status),
+            }}
           />
           <span>
             <span className="flex items-center gap-1.5 text-xs font-semibold">
               {agent.name}
-              {ready ? (
+              {fixingBug ? (
+                <span className="rounded bg-red-400/15 px-1 py-0.5 text-[8px] font-bold text-red-300">
+                  {agent.status === "WORKING" ? t("hud.fixingBug") : t("hud.waitingBugfix")}
+                </span>
+              ) : building ? (
+                <span className="rounded bg-sky-400/15 px-1 py-0.5 text-[8px] font-bold text-sky-200">
+                  {t("hud.building")}
+                </span>
+              ) : ready ? (
                 <span className="rounded bg-emerald-400/10 px-1 py-0.5 text-[8px] font-bold text-emerald-300">
                   {t("hud.ready")}
                 </span>

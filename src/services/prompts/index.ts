@@ -28,6 +28,22 @@ export function userPromptForRole(role: AgentRole, context: PromptContext): stri
     `Task details:\n${context.taskDescription}`,
     `Role: ${role}`,
     `Prior artifacts:\n${artifactSection(context.artifacts)}`,
+    outputContractForRole(role),
     "Write the full deliverable now.",
   ].join("\n\n");
+}
+
+function outputContractForRole(role: AgentRole): string {
+  switch (role) {
+    case "ARCHITECT":
+      return "Include API CONTRACT lines as METHOD /path. This is the shared contract.";
+    case "FRONTEND_DEVELOPER":
+      return "Output ### FILE blocks. Include preview/index.html and call every API CONTRACT path.";
+    case "BACKEND_DEVELOPER":
+      return "Output ### FILE blocks under backend/. Every API CONTRACT path string must appear in those files.";
+    case "QA_TESTER":
+      return "End with VERDICT: PASS or VERDICT: FAIL plus REWORK roles.";
+    default:
+      return "Write a complete Markdown deliverable for the next agent to read.";
+  }
 }

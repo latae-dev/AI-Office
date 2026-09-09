@@ -2,10 +2,11 @@
 
 import { useState, type ReactElement } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { canRoleWorkAtStage } from "@/domain/workflow";
+import { canRoleWorkAtStage, hasClaimableWork } from "@/domain/workflow";
+import { isDeveloperFixingBugs } from "@/domain/handoff";
 import { browserTimeZone, formatDateTime } from "@/lib/datetime";
-import { roleAccent, startAgentRun, statusColor } from "@/lib/client-api";
-import type { AgentDto, ArtifactDto, LlmMode, ProjectDetailDto } from "@/types/office";
+import { startAgentRun, statusColor } from "@/lib/client-api";
+import type { AgentDto, ArtifactDto, LlmMode, ProjectDetailDto, TaskDto } from "@/types/office";
 
 interface AgentPanelProps {
   agent: AgentDto | null;
@@ -27,15 +28,16 @@ export function AgentPanel({
 
   if (!agent) {
     return (
-      <aside className="pointer-events-auto w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-cyan-300/15 bg-[#050a16]/90 p-4 shadow-[0_24px_80px_rgba(2,8,23,0.75)] backdrop-blur-xl">
-        <h2 className="text-sm font-semibold text-white">{t("hud.agent")}</h2>
-        <p className="mt-2 text-xs text-slate-300">{t("hud.selectAgent")}</p>
+      <aside className="pointer-events-auto w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-white/8 bg-[#0b0d10]/92 p-4 backdrop-blur-xl">
+        <p className="text-[11px] font-medium text-white">{t("hud.agentStatus")}</p>
+        <p className="mt-3 text-xs leading-5 text-slate-400">{t("hud.selectAgent")}</p>
       </aside>
     );
   }
 
   const latestArtifact = latestForRole(project?.artifacts ?? [], agent);
-  const accent = roleAccent(agent.role);
+  const assignedTask = latestTaskForRole(project?.tasks ?? [], agent);
+  const latestRun = latestRunForAgent(project, agent.id);
   const agentStatusColor = statusColor(agent.status);
   const canRun =
     Boolean(project) &&
@@ -43,13 +45,41 @@ export function AgentPanel({
     agent.status !== "WORKING" &&
     project?.currentStage !== "DONE" &&
     project !== null &&
-    canRoleWorkAtStage(agent.role, project.currentStage);
+    hasClaimableWork(agent.role, project.currentStage, project.tasks);
   const disabledReasonKey = getDisabledReasonKey({
     agent,
     project,
     llmConfigured,
     running,
   });
+  const fixingBug = isDeveloperFixingBugs(agent.role, project);
+  const isDeveloper =
+    agent.role === "FRONTEND_DEVELOPER" || agent.role === "BACKEND_DEVELOPER";
+  const liveStatusKey = fixingBug
+    ? agent.status === "WORKING" || running
+      ? "hud.statusLive.FIXING_BUG"
+      : canRun
+        ? "hud.statusLive.READY_BUGFIX"
+        : "hud.statusLive.WAITING_BUGFIX"
+    : isDeveloper && (agent.status === "WORKING" || running)
+      ? "hud.statusLive.BUILDING"
+      : canRun
+        ? "hud.statusLive.READY"
+        : `hud.statusLive.${agent.status}`;
+  const statusTone = fixingBug ? "#f87171" : agentStatusColor;
+  const progress = agentProgress({
+    running,
+    status: agent.status,
+    task: assignedTask,
+    hasArtifact: Boolean(latestArtifact),
+  });
+  const currentWork =
+    agent.currentTaskTitle ?? assignedTask?.title ?? t("hud.noCurrentTask");
+  const lastRound = latestArtifact
+    ? formatDateTime(latestArtifact.createdAt, locale, browserTimeZone())
+    : latestRun?.finishedAt
+      ? formatDateTime(latestRun.finishedAt, locale, browserTimeZone())
+      : "—";
 
   const onRun = async (): Promise<void> => {
     if (!project) {
@@ -67,38 +97,48 @@ export function AgentPanel({
   };
 
   return (
-    <aside className="pointer-events-auto flex max-h-[min(78vh,42rem)] w-[min(20rem,calc(100vw-2rem))] flex-col gap-3 overflow-hidden rounded-2xl border border-cyan-300/15 bg-[#050a16]/90 p-4 shadow-[0_24px_80px_rgba(2,8,23,0.75),0_0_30px_rgba(6,182,212,0.08)] backdrop-blur-xl">
-      <div className="flex items-center gap-3 border-b border-white/5 pb-3">
-        <div
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-slate-950/70 text-sm font-black text-white"
-          style={{ borderColor: `${accent}55`, boxShadow: `0 0 24px ${accent}22` }}
-        >
-          {agent.name.slice(0, 1)}
-          <span
-            className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#050a16]"
-            style={{
-              backgroundColor: agentStatusColor,
-              boxShadow: `0 0 10px ${agentStatusColor}`,
-            }}
-          />
-        </div>
-        <div className="min-w-0">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-cyan-300/60">
-            {t("hud.agentProfile")}
-          </p>
-          <h2 className="truncate text-sm font-bold text-white">{agent.name}</h2>
-          <p className="truncate text-[11px] text-slate-400">{t(`roles.${agent.role}`)}</p>
-          <p className="mt-0.5 text-[10px]" style={{ color: agentStatusColor }}>
-            {t(`status.${agent.status}`)}
-          </p>
-        </div>
-      </div>
+    <aside className="pointer-events-auto flex max-h-[min(78vh,42rem)] w-[min(20rem,calc(100vw-2rem))] flex-col gap-3 overflow-hidden rounded-2xl border border-white/8 bg-[#0b0d10]/92 p-4 backdrop-blur-xl">
       <div>
-        <h3 className="text-[10px] uppercase tracking-wide text-slate-400">
-          {t("hud.currentTask")}
-        </h3>
-        <p className="text-xs text-white">{agent.currentTaskTitle ?? "—"}</p>
+        <p className="text-[11px] font-medium text-white">{t("hud.agentStatus")}</p>
+        <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">{agent.name}</h2>
+        <p className="mt-1 text-xs text-slate-400">{t(`hud.roleDuty.${agent.role}`)}</p>
       </div>
+
+      <div
+        className="flex items-center gap-2 rounded-md border px-2.5 py-2"
+        style={{ borderColor: `${statusTone}55` }}
+      >
+        <span
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: statusTone }}
+        />
+        <p className="text-[11px] font-medium" style={{ color: statusTone }}>
+          {t(liveStatusKey)}
+        </p>
+      </div>
+
+      <dl className="space-y-2 border-t border-white/8 pt-3 text-[11px]">
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-400">{t("hud.currentTask")}</dt>
+          <dd className="max-w-[10rem] text-right text-slate-100">{currentWork}</dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-400">{t("hud.lastRound")}</dt>
+          <dd className="text-right text-slate-100">{lastRound}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-slate-400">{t("hud.progress")}</dt>
+          <dd className="font-medium text-white">{progress}%</dd>
+        </div>
+      </dl>
+
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-sky-300 transition-[width] duration-500"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+
       {llmMode !== "unconfigured" ? (
         <p
           className={`w-fit rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
@@ -110,8 +150,9 @@ export function AgentPanel({
           {t(`hud.llmMode.${llmMode}`)}
         </p>
       ) : null}
+
       <div className="min-h-0 flex-1 overflow-auto">
-        <h3 className="text-[10px] uppercase tracking-wide text-slate-400">
+        <h3 className="text-[10px] uppercase tracking-wide text-slate-500">
           {t("hud.latestArtifact")}
         </h3>
         {latestArtifact ? (
@@ -119,30 +160,29 @@ export function AgentPanel({
             <p className="text-xs font-medium text-white">
               {t(`artifactTypes.${latestArtifact.type}`)}
             </p>
-            <p className="text-[10px] text-slate-400">
-              {formatDateTime(latestArtifact.createdAt, locale, browserTimeZone())}
-            </p>
-            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-cyan-300/10 bg-black/40 p-2.5 text-[11px] text-slate-200">
+            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-white/8 bg-black/40 p-2.5 text-[11px] text-slate-200">
               {latestArtifact.content}
             </pre>
           </div>
         ) : (
-          <p className="text-xs text-slate-400">{t("hud.noArtifact")}</p>
+          <p className="mt-1 text-xs text-slate-500">{t("hud.noArtifact")}</p>
         )}
       </div>
+
       <button
         type="button"
         disabled={!canRun || !llmConfigured}
         title={disabledReasonKey ? t(disabledReasonKey) : undefined}
         onClick={() => void onRun()}
-        className="rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 px-3 py-2.5 text-xs font-bold text-slate-950 shadow-[0_0_24px_rgba(34,211,238,0.2)] transition hover:brightness-110 disabled:opacity-40"
+        className="rounded-lg bg-sky-300 px-3 py-2.5 text-xs font-bold text-slate-950 transition hover:brightness-110 disabled:opacity-40"
       >
         {running ? t("hud.running") : t("hud.runAgent")}
       </button>
       {disabledReasonKey && !running ? (
-        <p className="text-xs text-slate-400">{t(disabledReasonKey)}</p>
+        <p className="text-xs text-slate-500">{t(disabledReasonKey)}</p>
       ) : null}
       {errorKey ? <p className="text-xs text-orange-300">{t(errorKey)}</p> : null}
+      <p className="text-[10px] leading-4 text-slate-500">{t("hud.selectAgent")}</p>
     </aside>
   );
 }
@@ -150,6 +190,49 @@ export function AgentPanel({
 function latestForRole(artifacts: ArtifactDto[], agent: AgentDto): ArtifactDto | null {
   const owned = artifacts.filter((artifact) => artifact.agentId === agent.id);
   return owned.at(-1) ?? null;
+}
+
+function latestTaskForRole(tasks: TaskDto[], agent: AgentDto): TaskDto | null {
+  const owned = tasks.filter((task) => task.assigneeRole === agent.role);
+  return owned.at(-1) ?? null;
+}
+
+function latestRunForAgent(
+  project: ProjectDetailDto | null,
+  agentId: string,
+): ProjectDetailDto["runs"][number] | null {
+  if (!project) {
+    return null;
+  }
+  const owned = project.runs.filter((run) => run.agentId === agentId);
+  return owned.at(-1) ?? null;
+}
+
+function agentProgress(params: {
+  running: boolean;
+  status: AgentDto["status"];
+  task: TaskDto | null;
+  hasArtifact: boolean;
+}): number {
+  if (params.task?.status === "DONE" || params.hasArtifact) {
+    return 100;
+  }
+  if (params.running || params.status === "WORKING") {
+    return 82;
+  }
+  if (params.status === "REVIEWING") {
+    return 64;
+  }
+  if (params.status === "BLOCKED") {
+    return 28;
+  }
+  if (params.task?.status === "IN_PROGRESS") {
+    return 46;
+  }
+  if (params.task) {
+    return 12;
+  }
+  return 0;
 }
 
 function getDisabledReasonKey(params: {
@@ -174,8 +257,10 @@ function getDisabledReasonKey(params: {
   if (project.currentStage === "DONE") {
     return "errors.projectDone";
   }
-  if (!canRoleWorkAtStage(agent.role, project.currentStage)) {
-    return "errors.stageNotReady";
+  if (!hasClaimableWork(agent.role, project.currentStage, project.tasks)) {
+    return canRoleWorkAtStage(agent.role, project.currentStage)
+      ? "errors.noClaimableTask"
+      : "errors.stageNotReady";
   }
   return null;
 }

@@ -19,7 +19,7 @@ export type LlmMode = LlmConfig["mode"] | "unconfigured";
 
 export function getLlmConfig(): LlmConfig {
   if (process.env.LLM_MOCK_MODE?.trim().toLowerCase() === "true") {
-    const delayMs = Number(process.env.LLM_MOCK_DELAY_MS ?? "1200");
+    const delayMs = Number(process.env.LLM_MOCK_DELAY_MS ?? "4000");
     if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 10_000) {
       throw new Error("LLM_NOT_CONFIGURED");
     }

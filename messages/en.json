@@ -52,6 +52,12 @@
   },
   "hud": {
     "projects": "Projects",
+    "projectShelf": "Project shelf",
+    "activeProjects": "Active",
+    "archivedProjects": "Archive",
+    "noArchivedProjects": "No completed projects yet.",
+    "storedArtifacts": "Stored artifacts",
+    "openArchive": "Project archive",
     "commandCenter": "AI command center",
     "missionQueue": "Mission queue",
     "noActiveProject": "No active project",
@@ -70,15 +76,46 @@
     "tasks": "Tasks",
     "team": "Agent team",
     "ready": "Ready",
-    "handoff": "{from} is delivering work to {to}",
+    "building": "Building",
+    "fixingBug": "Fixing bugs",
+    "waitingBugfix": "Waiting to fix bugs",
+    "delivering": "Delivering",
+    "deliveringBug": "Delivering bug",
+    "handoff": "{from} is walking work over to {to}",
+    "qaRework": "{from} found a bug and sent it back to {to}",
+    "archiveWalk": "{from} is taking the project to the archive",
+    "qaBugAlert": "Bug found",
     "mobileNavigation": "Office navigation",
     "noProjects": "No projects yet. Create the first job for the team.",
     "noTasks": "No tasks in this project yet.",
     "agent": "Agent",
+    "agentStatus": "Agent status",
     "agentProfile": "Agent profile",
-    "selectAgent": "Click an agent in the office to inspect details.",
-    "currentTask": "Current task",
+    "selectAgent": "Click an agent in the scene or list to view status.",
+    "currentTask": "Current work",
+    "lastRound": "Latest round",
+    "progress": "Progress",
     "latestArtifact": "Latest artifact",
+    "noCurrentTask": "No task yet",
+    "statusLive": {
+      "IDLE": "Idle at desk",
+      "WORKING": "Order received • working",
+      "BUILDING": "Building the feature",
+      "BLOCKED": "Blocked • waiting",
+      "REVIEWING": "Reviewing deliverable",
+      "READY": "Ready for this stage",
+      "FIXING_BUG": "Bug received • fixing",
+      "READY_BUGFIX": "Ready to fix the QA bug",
+      "WAITING_BUGFIX": "Waiting to fix the QA bug"
+    },
+    "roleDuty": {
+      "PRODUCT_MANAGER": "Write the product spec and goals",
+      "UX_UI_DESIGNER": "Design flows and screens",
+      "ARCHITECT": "Shape the system architecture",
+      "FRONTEND_DEVELOPER": "Build the user interface",
+      "BACKEND_DEVELOPER": "Build APIs and data",
+      "QA_TESTER": "Test and report quality"
+    },
     "runAgent": "Have this agent work",
     "running": "Calling LLM…",
     "llmMode": {
@@ -89,7 +126,9 @@
     "connectionLive": "Live",
     "connectionOff": "Offline",
     "noArtifact": "No artifact yet",
-    "workflow": "Workflow"
+    "workflow": "Workflow",
+    "openPreview": "Open web preview",
+    "downloadDelivery": "Download ZIP"
   },
   "loading": {
     "office": "Loading the office…"
@@ -111,6 +150,8 @@
     "llmNotConfigured": "LLM is not configured",
     "llmFailed": "LLM request failed",
     "runTimedOut": "The run timed out and was recovered",
-    "loadFailed": "Could not load the office"
+    "loadFailed": "Could not load the office",
+    "noDeliveryFiles": "No delivery files yet",
+    "previewNotReady": "Preview is not ready yet"
   }
 }

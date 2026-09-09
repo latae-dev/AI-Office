@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/domain/workflow.test.ts src/domain/handoff.test.ts src/services/mock-llm.test.ts",
+    "test": "tsx --test src/domain/workflow.test.ts src/domain/handoff.test.ts src/domain/artifact-files.test.ts src/lib/zip.test.ts src/services/mock-llm.test.ts src/components/office/delivery-path.test.ts src/components/office/delivery-motion.test.ts",
     "db:up": "docker compose up -d",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",

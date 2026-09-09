@@ -1,4 +1,5 @@
-import type { AgentRole, ArtifactType, WorkflowStage } from "@/types/office";
+import { MAX_QA_REWORKS, type DevRole } from "@/domain/qa-review";
+import type { AgentRole, ArtifactType, TaskStatus, WorkflowStage } from "@/types/office";
 
 export const STAGE_ORDER: WorkflowStage[] = [
   "INTAKE",
@@ -69,12 +70,33 @@ export function stageWhenAgentStarts(role: AgentRole, currentStage: WorkflowStag
   return currentStage;
 }
 
+export function hasClaimableWork(
+  role: AgentRole,
+  stage: WorkflowStage,
+  tasks: Array<{ assigneeRole: AgentRole; status: TaskStatus }>,
+): boolean {
+  return (
+    canRoleWorkAtStage(role, stage) &&
+    tasks.some(
+      (task) =>
+        task.assigneeRole === role &&
+        (task.status === "TODO" || task.status === "BLOCKED"),
+    )
+  );
+}
+
 export function onAgentCompleted(params: {
   role: AgentRole;
   projectName: string;
   development: { frontendDone: boolean; backendDone: boolean };
+  qa?: {
+    passed: boolean;
+    reworkRoles: DevRole[];
+    errorLog: string;
+    failCount: number;
+  };
 }): WorkflowCompletionResult {
-  const { role, projectName, development } = params;
+  const { role, projectName, development, qa } = params;
 
   if (role === "PRODUCT_MANAGER") {
     return {
@@ -145,6 +167,22 @@ export function onAgentCompleted(params: {
     return {
       nextStage: "DEVELOPMENT",
       createTasks: [],
+    };
+  }
+
+  if (qa && !qa.passed && qa.failCount < MAX_QA_REWORKS) {
+    const reworkRoles =
+      qa.reworkRoles.length > 0
+        ? qa.reworkRoles
+        : (["FRONTEND_DEVELOPER", "BACKEND_DEVELOPER"] as DevRole[]);
+    return {
+      nextStage: "DEVELOPMENT",
+      createTasks: reworkRoles.map((assigneeRole) => ({
+        title: `${projectName} - Fix ${assigneeRole === "FRONTEND_DEVELOPER" ? "frontend" : "backend"}`,
+        description: qa.errorLog,
+        stage: "DEVELOPMENT",
+        assigneeRole,
+      })),
     };
   }
 

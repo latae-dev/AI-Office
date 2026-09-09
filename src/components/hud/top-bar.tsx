@@ -4,18 +4,14 @@ import type { ReactElement } from "react";
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { STAGE_ORDER } from "@/domain/workflow";
-import { setLocale, statusColor } from "@/lib/client-api";
+import { setLocale } from "@/lib/client-api";
 import { LOCALES } from "@/i18n/config";
-import { AGENT_STATUSES, type WorkflowStage } from "@/types/office";
 
 interface TopBarProps {
   live: boolean;
-  currentStage: WorkflowStage | null;
-  projectName: string | null;
 }
 
-export function TopBar({ live, currentStage, projectName }: TopBarProps): ReactElement {
+export function TopBar({ live }: TopBarProps): ReactElement {
   const t = useTranslations();
   const locale = useLocale();
   const router = useRouter();
@@ -58,38 +54,6 @@ export function TopBar({ live, currentStage, projectName }: TopBarProps): ReactE
               {t(`locale.${item}`)}
             </button>
           ))}
-        </div>
-        <div className="pointer-events-auto absolute left-1/2 top-4 hidden max-w-[52vw] -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-cyan-300/15 bg-[#050a16]/85 px-4 py-2 shadow-[0_18px_60px_rgba(6,182,212,0.12)] backdrop-blur-xl lg:flex">
-          <p className="max-w-72 truncate text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-200">
-            {projectName ?? t("hud.noActiveProject")}
-          </p>
-          <div className="flex flex-wrap justify-center gap-1">
-          {STAGE_ORDER.map((stage) => {
-            const active = currentStage === stage;
-            return (
-              <span
-                key={stage}
-                className={`rounded-full px-2 py-0.5 text-[10px] ${
-                  active ? "bg-sky-400/20 text-sky-200" : "text-slate-400"
-                }`}
-              >
-                {t(`stages.${stage}`)}
-              </span>
-            );
-          })}
-          </div>
-          <div className="hidden items-center gap-2 xl:flex">
-          <span className="mx-1 h-4 w-px bg-white/10" />
-          {AGENT_STATUSES.map((status) => (
-            <span key={status} className="hidden items-center gap-1 text-[10px] text-slate-300 lg:flex">
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: statusColor(status) }}
-              />
-              {t(`status.${status}`)}
-            </span>
-          ))}
-          </div>
         </div>
       </div>
     </header>

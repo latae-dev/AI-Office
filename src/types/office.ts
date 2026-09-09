@@ -118,8 +118,9 @@ export interface OfficeSnapshotDto {
 
 export interface AgentHandoff {
   id: string;
+  kind: "HANDOFF" | "REWORK" | "ARCHIVE";
   fromAgentId: string;
-  toAgentId: string;
+  toAgentId: string | null;
 }
 
 export interface CreateProjectInput {

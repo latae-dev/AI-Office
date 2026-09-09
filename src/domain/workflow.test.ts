@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MAX_QA_REWORKS } from "@/domain/qa-review";
 import {
   canRoleWorkAtStage,
+  hasClaimableWork,
   onAgentCompleted,
   stageWhenAgentStarts,
 } from "@/domain/workflow";
@@ -59,4 +61,58 @@ test("QA completion closes the workflow", () => {
 
   assert.equal(result.nextStage, "DONE");
   assert.equal(result.createTasks.length, 0);
+});
+
+test("QA failure returns work to the named developers", () => {
+  const result = onAgentCompleted({
+    role: "QA_TESTER",
+    projectName: "Portal",
+    development: { frontendDone: true, backendDone: true },
+    qa: {
+      passed: false,
+      reworkRoles: ["FRONTEND_DEVELOPER"],
+      errorLog: "Missing preview/index.html",
+      failCount: 1,
+    },
+  });
+
+  assert.equal(result.nextStage, "DEVELOPMENT");
+  assert.deepEqual(
+    result.createTasks.map((task) => task.assigneeRole),
+    ["FRONTEND_DEVELOPER"],
+  );
+  assert.match(result.createTasks[0]?.description ?? "", /preview\/index\.html/);
+});
+
+test("QA stops bouncing after the rework cap", () => {
+  const result = onAgentCompleted({
+    role: "QA_TESTER",
+    projectName: "Portal",
+    development: { frontendDone: true, backendDone: true },
+    qa: {
+      passed: false,
+      reworkRoles: ["BACKEND_DEVELOPER"],
+      errorLog: "Still failing",
+      failCount: MAX_QA_REWORKS,
+    },
+  });
+
+  assert.equal(result.nextStage, "DONE");
+  assert.equal(result.createTasks.length, 0);
+});
+
+test("claimable work requires both stage access and an open task", () => {
+  assert.equal(
+    hasClaimableWork("FRONTEND_DEVELOPER", "DEVELOPMENT", [
+      { assigneeRole: "FRONTEND_DEVELOPER", status: "DONE" },
+      { assigneeRole: "BACKEND_DEVELOPER", status: "TODO" },
+    ]),
+    false,
+  );
+  assert.equal(
+    hasClaimableWork("BACKEND_DEVELOPER", "DEVELOPMENT", [
+      { assigneeRole: "BACKEND_DEVELOPER", status: "TODO" },
+    ]),
+    true,
+  );
 });
