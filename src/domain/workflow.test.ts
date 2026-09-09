@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  canRoleWorkAtStage,
+  onAgentCompleted,
+  stageWhenAgentStarts,
+} from "@/domain/workflow";
+
+test("only the expected role can work at each sequential stage", () => {
+  assert.equal(canRoleWorkAtStage("PRODUCT_MANAGER", "INTAKE"), true);
+  assert.equal(canRoleWorkAtStage("UX_UI_DESIGNER", "INTAKE"), false);
+  assert.equal(canRoleWorkAtStage("UX_UI_DESIGNER", "DESIGN"), true);
+  assert.equal(canRoleWorkAtStage("ARCHITECT", "DESIGN"), false);
+});
+
+test("starting product work makes the specification stage visible", () => {
+  assert.equal(stageWhenAgentStarts("PRODUCT_MANAGER", "INTAKE"), "SPECIFICATION");
+  assert.equal(stageWhenAgentStarts("PRODUCT_MANAGER", "SPECIFICATION"), "SPECIFICATION");
+});
+
+test("architecture completion creates both development tasks", () => {
+  const result = onAgentCompleted({
+    role: "ARCHITECT",
+    projectName: "Portal",
+    development: { frontendDone: false, backendDone: false },
+  });
+
+  assert.equal(result.nextStage, "DEVELOPMENT");
+  assert.deepEqual(
+    result.createTasks.map((task) => task.assigneeRole),
+    ["FRONTEND_DEVELOPER", "BACKEND_DEVELOPER"],
+  );
+});
+
+test("development waits until both frontend and backend are done", () => {
+  const waiting = onAgentCompleted({
+    role: "FRONTEND_DEVELOPER",
+    projectName: "Portal",
+    development: { frontendDone: false, backendDone: false },
+  });
+  assert.equal(waiting.nextStage, "DEVELOPMENT");
+  assert.equal(waiting.createTasks.length, 0);
+
+  const readyForQa = onAgentCompleted({
+    role: "BACKEND_DEVELOPER",
+    projectName: "Portal",
+    development: { frontendDone: true, backendDone: false },
+  });
+  assert.equal(readyForQa.nextStage, "QA");
+  assert.equal(readyForQa.createTasks[0]?.assigneeRole, "QA_TESTER");
+});
+
+test("QA completion closes the workflow", () => {
+  const result = onAgentCompleted({
+    role: "QA_TESTER",
+    projectName: "Portal",
+    development: { frontendDone: true, backendDone: true },
+  });
+
+  assert.equal(result.nextStage, "DONE");
+  assert.equal(result.createTasks.length, 0);
+});

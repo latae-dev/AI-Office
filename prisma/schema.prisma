@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AgentRole {
+  PRODUCT_MANAGER
+  UX_UI_DESIGNER
+  ARCHITECT
+  FRONTEND_DEVELOPER
+  BACKEND_DEVELOPER
+  QA_TESTER
+}
+
+enum AgentStatus {
+  IDLE
+  WORKING
+  BLOCKED
+  REVIEWING
+}
+
+enum WorkflowStage {
+  INTAKE
+  SPECIFICATION
+  DESIGN
+  ARCHITECTURE
+  DEVELOPMENT
+  QA
+  DONE
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  DONE
+}
+
+enum ArtifactType {
+  SPEC
+  DESIGN
+  ARCHITECTURE
+  FRONTEND_CODE
+  BACKEND_CODE
+  QA_REPORT
+}
+
+enum AgentRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Project {
+  id           String         @id @default(cuid())
+  name         String
+  description  String         @db.Text
+  currentStage WorkflowStage  @default(INTAKE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  tasks        Task[]
+  artifacts    Artifact[]
+  runs         AgentRun[]
+
+  @@index([createdAt])
+}
+
+model Agent {
+  id            String      @id @default(cuid())
+  name          String
+  role          AgentRole   @unique
+  status        AgentStatus @default(IDLE)
+  deskX         Float
+  deskY         Float
+  deskZ         Float
+  currentTaskId String?
+  currentTask   Task?       @relation("AgentCurrentTask", fields: [currentTaskId], references: [id], onDelete: SetNull)
+  assignedTasks Task[]      @relation("TaskAssignee")
+  artifacts     Artifact[]
+  runs          AgentRun[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Task {
+  id           String         @id @default(cuid())
+  projectId    String
+  project      Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title        String
+  description  String         @db.Text
+  stage        WorkflowStage
+  status       TaskStatus     @default(TODO)
+  assigneeRole AgentRole
+  assigneeId   String?
+  assignee     Agent?         @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  currentAgents Agent[]       @relation("AgentCurrentTask")
+  version      Int            @default(0)
+  artifacts    Artifact[]
+  runs         AgentRun[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([projectId, stage, status])
+  @@index([assigneeRole, status])
+}
+
+model Artifact {
+  id        String       @id @default(cuid())
+  projectId String
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskId    String
+  task      Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  agentId   String
+  agent     Agent        @relation(fields: [agentId], references: [id])
+  type      ArtifactType
+  title     String
+  content   String       @db.Text
+  createdAt DateTime     @default(now())
+
+  @@index([projectId, type])
+  @@index([taskId])
+}
+
+model AgentRun {
+  id           String         @id @default(cuid())
+  projectId    String
+  project      Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  agentId      String
+  agent        Agent          @relation(fields: [agentId], references: [id])
+  taskId       String
+  task         Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  status       AgentRunStatus @default(PENDING)
+  errorMessage String?        @db.Text
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([projectId, createdAt])
+  @@index([agentId])
+  @@index([taskId])
+}

@@ -1,0 +1,116 @@
+{
+  "app": {
+    "title": "สำนักงาน AI Agents",
+    "subtitle": "ทีม งาน และขั้นตอนการทำงานในหน้าเดียว"
+  },
+  "locale": {
+    "th": "ไทย",
+    "en": "English"
+  },
+  "camera": {
+    "title": "มุมกล้อง",
+    "OVERVIEW": "ภาพรวม",
+    "WORKFLOW": "ขั้นตอนงาน",
+    "AGENT": "เอเจนต์"
+  },
+  "roles": {
+    "PRODUCT_MANAGER": "ผู้จัดการผลิตภัณฑ์",
+    "UX_UI_DESIGNER": "นักออกแบบ UX/UI",
+    "ARCHITECT": "สถาปนิกระบบ / Tech Lead",
+    "FRONTEND_DEVELOPER": "นักพัฒนา Frontend",
+    "BACKEND_DEVELOPER": "นักพัฒนา Backend",
+    "QA_TESTER": "นักทดสอบ QA"
+  },
+  "status": {
+    "IDLE": "ว่าง",
+    "WORKING": "กำลังทำงาน",
+    "BLOCKED": "ติดขัด",
+    "REVIEWING": "กำลังรีวิว"
+  },
+  "stages": {
+    "INTAKE": "รับงาน",
+    "SPECIFICATION": "สเปก",
+    "DESIGN": "ออกแบบ",
+    "ARCHITECTURE": "สถาปัตย์",
+    "DEVELOPMENT": "พัฒนา",
+    "QA": "ทดสอบ",
+    "DONE": "เสร็จ"
+  },
+  "taskStatus": {
+    "TODO": "รอทำ",
+    "IN_PROGRESS": "กำลังทำ",
+    "BLOCKED": "ติดขัด",
+    "DONE": "เสร็จ"
+  },
+  "artifactTypes": {
+    "SPEC": "สเปกผลิตภัณฑ์",
+    "DESIGN": "สเปก UI",
+    "ARCHITECTURE": "สถาปัตยกรรม",
+    "FRONTEND_CODE": "โค้ด Frontend",
+    "BACKEND_CODE": "โค้ด Backend",
+    "QA_REPORT": "รายงาน QA"
+  },
+  "hud": {
+    "projects": "โปรเจกต์",
+    "commandCenter": "ศูนย์บัญชาการ AI",
+    "missionQueue": "คิวภารกิจ",
+    "noActiveProject": "ยังไม่ได้เลือกโปรเจกต์",
+    "createProject": "สร้างโปรเจกต์",
+    "createFirstMission": "เริ่มภารกิจแรกของทีม",
+    "startMission": "สร้างภารกิจ",
+    "skipOnboarding": "ดูสำนักงานก่อน",
+    "closeOnboarding": "ปิด",
+    "newProject": "เพิ่มโปรเจกต์ใหม่",
+    "cancel": "ยกเลิก",
+    "missionProgress": "ความคืบหน้าภารกิจ",
+    "tasksCompleted": "เสร็จแล้ว {completed} จาก {total} งาน",
+    "projectName": "ชื่อโปรเจกต์",
+    "projectDescription": "คำอธิบาย",
+    "submitProject": "เริ่มโปรเจกต์",
+    "tasks": "งาน",
+    "team": "ทีมเอเจนต์",
+    "ready": "พร้อม",
+    "handoff": "{from} กำลังเดินส่งงานให้ {to}",
+    "mobileNavigation": "เมนูสำนักงาน",
+    "noProjects": "ยังไม่มีโปรเจกต์ สร้างงานแรกให้ทีมได้เลย",
+    "noTasks": "ยังไม่มีงานในโปรเจกต์นี้",
+    "agent": "เอเจนต์",
+    "agentProfile": "ข้อมูลเอเจนต์",
+    "selectAgent": "เลือกเอเจนต์ในห้องหรือจากรายชื่อทีมเพื่อดูรายละเอียด",
+    "currentTask": "งานปัจจุบัน",
+    "latestArtifact": "ผลงานล่าสุด",
+    "runAgent": "ให้ Agent คนนี้ทำงาน",
+    "running": "กำลังเรียก LLM…",
+    "llmMode": {
+      "mock": "โหมดจำลอง — ไม่เชื่อมต่อภายนอก",
+      "remote": "เชื่อมต่อ LLM จริง"
+    },
+    "llmMissing": "ยังไม่ได้ตั้งค่า LLM_API_KEY",
+    "connectionLive": "เชื่อมต่อสด",
+    "connectionOff": "ออฟไลน์",
+    "noArtifact": "ยังไม่มีชิ้นงาน",
+    "workflow": "ขั้นตอนการทำงาน"
+  },
+  "loading": {
+    "office": "กำลังโหลดสำนักงาน…"
+  },
+  "empty": {
+    "office": "ยังไม่มีข้อมูลทีม ลองรันฐานข้อมูลแล้ว seed Agent"
+  },
+  "errors": {
+    "internal": "เกิดข้อผิดพลาดภายในระบบ",
+    "invalidJson": "รูปแบบคำขอไม่ถูกต้อง",
+    "invalidField": "ข้อมูลไม่ถูกต้อง",
+    "projectNotFound": "ไม่พบโปรเจกต์",
+    "agentNotFound": "ไม่พบเอเจนต์",
+    "agentBusy": "เอเจนต์กำลังทำงานอยู่",
+    "stageNotReady": "ยังไม่ถึงคิวของบทบาทนี้",
+    "noClaimableTask": "ไม่มีงานที่รับได้ในตอนนี้",
+    "taskConflict": "งานถูกจองแล้ว ลองอีกครั้ง",
+    "projectDone": "โปรเจกต์นี้เสร็จแล้ว",
+    "llmNotConfigured": "ยังไม่ได้ตั้งค่า LLM",
+    "llmFailed": "เรียก LLM ไม่สำเร็จ",
+    "runTimedOut": "การทำงานหมดเวลาและถูกกู้คืนแล้ว",
+    "loadFailed": "โหลดข้อมูลสำนักงานไม่สำเร็จ"
+  }
+}

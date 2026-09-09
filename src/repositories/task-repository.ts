@@ -1,0 +1,97 @@
+import "server-only";
+
+import type { AgentRole, Task, TaskStatus, WorkflowStage } from "@prisma/client";
+import type { DbClient } from "@/repositories/db-client";
+import { prisma } from "@/lib/prisma";
+
+export interface CreateTaskData {
+  projectId: string;
+  title: string;
+  description: string;
+  stage: WorkflowStage;
+  assigneeRole: AgentRole;
+}
+
+export class TaskRepository {
+  constructor(private readonly db: DbClient = prisma) {}
+
+  findByProject(projectId: string): Promise<Task[]> {
+    return this.db.task.findMany({
+      where: { projectId },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  findById(id: string): Promise<Task | null> {
+    return this.db.task.findUnique({
+      where: { id },
+    });
+  }
+
+  findClaimable(projectId: string, assigneeRole: AgentRole): Promise<Task | null> {
+    return this.db.task.findFirst({
+      where: {
+        projectId,
+        assigneeRole,
+        status: { in: ["TODO", "BLOCKED"] },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  findOpenByRole(projectId: string, assigneeRole: AgentRole): Promise<Task | null> {
+    return this.db.task.findFirst({
+      where: {
+        projectId,
+        assigneeRole,
+        status: { not: "DONE" },
+      },
+    });
+  }
+
+  create(data: CreateTaskData): Promise<Task> {
+    return this.db.task.create({ data });
+  }
+
+  async claim(id: string, agentId: string, expectedVersion: number): Promise<boolean> {
+    const result = await this.db.task.updateMany({
+      where: {
+        id,
+        version: expectedVersion,
+        status: { in: ["TODO", "BLOCKED"] },
+      },
+      data: {
+        status: "IN_PROGRESS",
+        assigneeId: agentId,
+        version: { increment: 1 },
+      },
+    });
+    return result.count === 1;
+  }
+
+  async updateStatus(id: string, status: TaskStatus): Promise<void> {
+    await this.db.task.update({
+      where: { id },
+      data: { status, version: { increment: 1 } },
+    });
+  }
+
+  async blockIfInProgress(id: string): Promise<void> {
+    await this.db.task.updateMany({
+      where: { id, status: "IN_PROGRESS" },
+      data: { status: "BLOCKED", version: { increment: 1 } },
+    });
+  }
+
+  isRoleDone(projectId: string, assigneeRole: AgentRole): Promise<boolean> {
+    return this.db.task
+      .findFirst({
+        where: { projectId, assigneeRole, status: "DONE" },
+      })
+      .then((task) => task !== null);
+  }
+}
+
+export function taskRepository(db: DbClient = prisma): TaskRepository {
+  return new TaskRepository(db);
+}

@@ -1,0 +1,116 @@
+{
+  "app": {
+    "title": "AI Agents Office",
+    "subtitle": "Team, work, and workflow on one screen"
+  },
+  "locale": {
+    "th": "ไทย",
+    "en": "English"
+  },
+  "camera": {
+    "title": "Camera view",
+    "OVERVIEW": "Overview",
+    "WORKFLOW": "Workflow",
+    "AGENT": "Agent"
+  },
+  "roles": {
+    "PRODUCT_MANAGER": "Product Manager",
+    "UX_UI_DESIGNER": "UX/UI Designer",
+    "ARCHITECT": "Architect / Tech Lead",
+    "FRONTEND_DEVELOPER": "Frontend Developer",
+    "BACKEND_DEVELOPER": "Backend Developer",
+    "QA_TESTER": "QA / Tester"
+  },
+  "status": {
+    "IDLE": "Idle",
+    "WORKING": "Working",
+    "BLOCKED": "Blocked",
+    "REVIEWING": "Reviewing"
+  },
+  "stages": {
+    "INTAKE": "Intake",
+    "SPECIFICATION": "Specification",
+    "DESIGN": "Design",
+    "ARCHITECTURE": "Architecture",
+    "DEVELOPMENT": "Development",
+    "QA": "QA",
+    "DONE": "Done"
+  },
+  "taskStatus": {
+    "TODO": "To do",
+    "IN_PROGRESS": "In progress",
+    "BLOCKED": "Blocked",
+    "DONE": "Done"
+  },
+  "artifactTypes": {
+    "SPEC": "Product spec",
+    "DESIGN": "UI spec",
+    "ARCHITECTURE": "Architecture",
+    "FRONTEND_CODE": "Frontend code",
+    "BACKEND_CODE": "Backend code",
+    "QA_REPORT": "QA report"
+  },
+  "hud": {
+    "projects": "Projects",
+    "commandCenter": "AI command center",
+    "missionQueue": "Mission queue",
+    "noActiveProject": "No active project",
+    "createProject": "Create project",
+    "createFirstMission": "Launch your team’s first mission",
+    "startMission": "Create mission",
+    "skipOnboarding": "Explore the office first",
+    "closeOnboarding": "Close",
+    "newProject": "New project",
+    "cancel": "Cancel",
+    "missionProgress": "Mission progress",
+    "tasksCompleted": "{completed} of {total} tasks complete",
+    "projectName": "Project name",
+    "projectDescription": "Description",
+    "submitProject": "Start project",
+    "tasks": "Tasks",
+    "team": "Agent team",
+    "ready": "Ready",
+    "handoff": "{from} is delivering work to {to}",
+    "mobileNavigation": "Office navigation",
+    "noProjects": "No projects yet. Create the first job for the team.",
+    "noTasks": "No tasks in this project yet.",
+    "agent": "Agent",
+    "agentProfile": "Agent profile",
+    "selectAgent": "Click an agent in the office to inspect details.",
+    "currentTask": "Current task",
+    "latestArtifact": "Latest artifact",
+    "runAgent": "Have this agent work",
+    "running": "Calling LLM…",
+    "llmMode": {
+      "mock": "Mock mode — no external connection",
+      "remote": "Live LLM connection"
+    },
+    "llmMissing": "LLM_API_KEY is not configured",
+    "connectionLive": "Live",
+    "connectionOff": "Offline",
+    "noArtifact": "No artifact yet",
+    "workflow": "Workflow"
+  },
+  "loading": {
+    "office": "Loading the office…"
+  },
+  "empty": {
+    "office": "No team data yet. Run the database and seed agents."
+  },
+  "errors": {
+    "internal": "An internal error occurred",
+    "invalidJson": "Invalid request body",
+    "invalidField": "Invalid field",
+    "projectNotFound": "Project not found",
+    "agentNotFound": "Agent not found",
+    "agentBusy": "This agent is already working",
+    "stageNotReady": "This role is not next in the workflow",
+    "noClaimableTask": "No claimable task right now",
+    "taskConflict": "Task was claimed by someone else",
+    "projectDone": "This project is already done",
+    "llmNotConfigured": "LLM is not configured",
+    "llmFailed": "LLM request failed",
+    "runTimedOut": "The run timed out and was recovered",
+    "loadFailed": "Could not load the office"
+  }
+}
