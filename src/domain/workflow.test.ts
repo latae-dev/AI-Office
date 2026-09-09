@@ -4,6 +4,8 @@ import { MAX_QA_REWORKS } from "@/domain/qa-review";
 import {
   canRoleWorkAtStage,
   hasClaimableWork,
+  listClaimableWork,
+  nextClaimableForRole,
   onAgentCompleted,
   stageWhenAgentStarts,
 } from "@/domain/workflow";
@@ -115,4 +117,62 @@ test("claimable work requires both stage access and an open task", () => {
     ]),
     true,
   );
+});
+
+test("office-wide claimable work is FIFO across projects", () => {
+  const items = listClaimableWork([
+    {
+      id: "newer",
+      name: "Newer",
+      currentStage: "INTAKE",
+      tasks: [
+        {
+          id: "pm-new",
+          assigneeRole: "PRODUCT_MANAGER",
+          status: "TODO",
+          createdAt: "2026-01-02T00:00:00.000Z",
+        },
+      ],
+    },
+    {
+      id: "older",
+      name: "Older",
+      currentStage: "INTAKE",
+      tasks: [
+        {
+          id: "pm-old",
+          assigneeRole: "PRODUCT_MANAGER",
+          status: "TODO",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    },
+    {
+      id: "design",
+      name: "Designing",
+      currentStage: "DESIGN",
+      tasks: [
+        {
+          id: "ux",
+          assigneeRole: "UX_UI_DESIGNER",
+          status: "TODO",
+          createdAt: "2026-01-01T12:00:00.000Z",
+        },
+        {
+          id: "pm-wrong-stage",
+          assigneeRole: "PRODUCT_MANAGER",
+          status: "TODO",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    },
+  ]);
+
+  assert.deepEqual(
+    items.map((item) => item.taskId),
+    ["pm-old", "ux", "pm-new"],
+  );
+  assert.equal(nextClaimableForRole("PRODUCT_MANAGER", items)?.projectId, "older");
+  assert.equal(nextClaimableForRole("UX_UI_DESIGNER", items)?.projectId, "design");
+  assert.equal(nextClaimableForRole("ARCHITECT", items), null);
 });

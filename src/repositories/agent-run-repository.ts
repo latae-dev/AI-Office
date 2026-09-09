@@ -15,6 +15,14 @@ export class AgentRunRepository {
     });
   }
 
+  findRecentSucceeded(take = 40): Promise<AgentRun[]> {
+    return this.db.agentRun.findMany({
+      where: { status: "SUCCEEDED" },
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+  }
+
   findStaleRunning(olderThan: Date): Promise<AgentRun[]> {
     return this.db.agentRun.findMany({
       where: {

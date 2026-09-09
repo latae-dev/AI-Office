@@ -10,7 +10,7 @@ import type { CreateProjectInput, ProjectSummaryDto } from "@/types/office";
 export class ProjectService {
   async list(): Promise<ProjectSummaryDto[]> {
     const projects = await projectRepository().findAll();
-    return projects.map(toProjectSummaryDto);
+    return projects.map((project) => toProjectSummaryDto(project));
   }
 
   async create(input: CreateProjectInput): Promise<ProjectSummaryDto> {

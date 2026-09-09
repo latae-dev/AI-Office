@@ -40,9 +40,10 @@ export function OfficeExperience(): ReactElement {
     live,
     activeHandoff,
     activeDelivery,
+    deliveryAgentIds,
     completeHandoff,
   } = useOfficeStream(projectId);
-  useWorkflowPipeline(snapshot, activeHandoff);
+  useWorkflowPipeline(snapshot, deliveryAgentIds);
 
   const selectedAgent = useMemo(
     () => snapshot?.agents.find((agent) => agent.id === selectedAgentId) ?? null,
@@ -250,6 +251,8 @@ export function OfficeExperience(): ReactElement {
         <AgentRoster
           agents={snapshot.agents}
           project={snapshot.selectedProject}
+          claimableWork={snapshot.claimableWork}
+          deliveryAgentIds={deliveryAgentIds}
           selectedAgentId={selectedAgentId}
           onSelectAgent={(agentId) => selectAgent(agentId)}
         />

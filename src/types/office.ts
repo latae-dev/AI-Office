@@ -53,6 +53,8 @@ export interface AgentDto {
   deskZ: number;
   currentTaskId: string | null;
   currentTaskTitle: string | null;
+  currentProjectId: string | null;
+  currentProjectName: string | null;
   updatedAt: string;
 }
 
@@ -61,8 +63,17 @@ export interface ProjectSummaryDto {
   name: string;
   description: string;
   currentStage: WorkflowStage;
+  openDeveloperRoles: AgentRole[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ClaimableWorkDto {
+  projectId: string;
+  projectName: string;
+  taskId: string;
+  assigneeRole: AgentRole;
+  createdAt: string;
 }
 
 export interface TaskDto {
@@ -112,6 +123,8 @@ export interface OfficeSnapshotDto {
   agents: AgentDto[];
   projects: ProjectSummaryDto[];
   selectedProject: ProjectDetailDto | null;
+  claimableWork: ClaimableWorkDto[];
+  recentSucceededRuns: AgentRunDto[];
   llmConfigured: boolean;
   llmMode: LlmMode;
 }

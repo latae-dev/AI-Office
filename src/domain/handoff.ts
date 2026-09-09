@@ -1,4 +1,13 @@
-import type { AgentRole, ArtifactType, TaskStatus, WorkflowStage } from "@/types/office";
+import type {
+  AgentDto,
+  AgentHandoff,
+  AgentRole,
+  AgentRunDto,
+  ArtifactType,
+  OfficeSnapshotDto,
+  TaskStatus,
+  WorkflowStage,
+} from "@/types/office";
 
 export type SceneEventKind = "HANDOFF" | "REWORK" | "ARCHIVE";
 
@@ -48,6 +57,25 @@ export function completionSceneTargets(
       return exhaustive;
     }
   }
+}
+
+export function openDeveloperRoles(
+  tasks: Array<{ assigneeRole: AgentRole; status: TaskStatus }>,
+): AgentRole[] {
+  const roles: AgentRole[] = [];
+  for (const task of tasks) {
+    if (
+      (task.assigneeRole !== "FRONTEND_DEVELOPER" &&
+        task.assigneeRole !== "BACKEND_DEVELOPER") ||
+      task.status === "DONE"
+    ) {
+      continue;
+    }
+    if (!roles.includes(task.assigneeRole)) {
+      roles.push(task.assigneeRole);
+    }
+  }
+  return roles;
 }
 
 export function developmentQaSenders(
@@ -144,4 +172,97 @@ export function isDeveloperFixingBugs(
   return project.tasks.some(
     (task) => task.assigneeRole === role && task.status !== "DONE",
   );
+}
+
+export function createHandoffs(
+  snapshot: Pick<OfficeSnapshotDto, "agents" | "projects">,
+  runs: AgentRunDto[],
+): AgentHandoff[] {
+  return runs
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+    .flatMap((run) => {
+      const fromAgent = snapshot.agents.find((agent) => agent.id === run.agentId);
+      if (!fromAgent) {
+        return [];
+      }
+
+      const project = snapshot.projects.find((item) => item.id === run.projectId);
+      if (!project) {
+        return [];
+      }
+
+      const isLatestDevelopment =
+        latestDevelopmentRunId(runs, snapshot.agents, run.projectId) === run.id;
+      const qaSenders = developmentQaSenders(
+        fromAgent.role,
+        project.currentStage,
+        isLatestDevelopment,
+      );
+      if (qaSenders.length > 0) {
+        const qaAgent = snapshot.agents.find((agent) => agent.role === "QA_TESTER");
+        if (!qaAgent) {
+          return [];
+        }
+        return qaSenders.flatMap((senderRole): AgentHandoff[] => {
+          const sender = snapshot.agents.find((agent) => agent.role === senderRole);
+          if (!sender) {
+            return [];
+          }
+          return [
+            {
+              id: `${run.id}:${sender.id}:${qaAgent.id}`,
+              kind: "HANDOFF",
+              fromAgentId: sender.id,
+              toAgentId: qaAgent.id,
+            },
+          ];
+        });
+      }
+
+      const targets = completionSceneTargets(
+        fromAgent.role,
+        project.currentStage,
+        isLatestDevelopment,
+        project.openDeveloperRoles,
+      );
+
+      return targets.flatMap((target): AgentHandoff[] => {
+        if (target.kind === "ARCHIVE") {
+          return [
+            {
+              id: `${run.id}:archive`,
+              kind: "ARCHIVE",
+              fromAgentId: fromAgent.id,
+              toAgentId: null,
+            },
+          ];
+        }
+        const toAgent = snapshot.agents.find((agent) => agent.role === target.toRole);
+        if (!toAgent) {
+          return [];
+        }
+        return [
+          {
+            id: `${run.id}:${toAgent.id}`,
+            kind: target.kind,
+            fromAgentId: fromAgent.id,
+            toAgentId: toAgent.id,
+          },
+        ];
+      });
+    });
+}
+
+function latestDevelopmentRunId(
+  runs: AgentRunDto[],
+  agents: AgentDto[],
+  projectId: string,
+): string | undefined {
+  return runs
+    .filter((run) => run.projectId === projectId)
+    .filter((run) => {
+      const role = agents.find((agent) => agent.id === run.agentId)?.role;
+      return role === "FRONTEND_DEVELOPER" || role === "BACKEND_DEVELOPER";
+    })
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]?.id;
 }

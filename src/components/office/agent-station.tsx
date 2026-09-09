@@ -295,6 +295,11 @@ export function AgentStation({
           >
             <p className="whitespace-nowrap text-[10px] font-semibold text-white">{agent.name}</p>
             <p className="whitespace-nowrap text-[8px] text-white/65">{t(`roles.${agent.role}`)}</p>
+            {agent.currentProjectName && (working || delivering) ? (
+              <p className="max-w-[9.5rem] truncate text-[8px] text-white/55">
+                {t("hud.workingOnProject", { name: agent.currentProjectName })}
+              </p>
+            ) : null}
             {delivering ? (
               <p
                 className={`whitespace-nowrap text-[8px] font-semibold ${

@@ -79,6 +79,7 @@
     "building": "Building",
     "fixingBug": "Fixing bugs",
     "waitingBugfix": "Waiting to fix bugs",
+    "workingOnProject": "{name}",
     "delivering": "Delivering",
     "deliveringBug": "Delivering bug",
     "handoff": "{from} is walking work over to {to}",

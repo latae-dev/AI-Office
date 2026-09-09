@@ -120,7 +120,14 @@ export function AgentPanel({
       <dl className="space-y-2 border-t border-white/8 pt-3 text-[11px]">
         <div className="flex items-start justify-between gap-3">
           <dt className="text-slate-400">{t("hud.currentTask")}</dt>
-          <dd className="max-w-[10rem] text-right text-slate-100">{currentWork}</dd>
+          <dd className="max-w-[10rem] text-right text-slate-100">
+            <span className="block">{currentWork}</span>
+            {agent.currentProjectName ? (
+              <span className="mt-0.5 block text-slate-400">
+                {t("hud.workingOnProject", { name: agent.currentProjectName })}
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div className="flex items-start justify-between gap-3">
           <dt className="text-slate-400">{t("hud.lastRound")}</dt>

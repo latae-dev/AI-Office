@@ -22,6 +22,16 @@ export class TaskRepository {
     });
   }
 
+  findActiveOfficeTasks(): Promise<
+    Array<Task & { project: { id: string; name: string; currentStage: WorkflowStage } }>
+  > {
+    return this.db.task.findMany({
+      where: { project: { currentStage: { not: "DONE" } } },
+      include: { project: { select: { id: true, name: true, currentStage: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
   findById(id: string): Promise<Task | null> {
     return this.db.task.findUnique({
       where: { id },

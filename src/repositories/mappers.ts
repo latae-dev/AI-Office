@@ -1,15 +1,23 @@
 import type { Agent, AgentRun, Artifact, Project, Task } from "@prisma/client";
+import { toIsoUtc } from "@/lib/datetime";
+import { openDeveloperRoles } from "@/domain/handoff";
 import type {
   AgentDto,
+  AgentRole,
   AgentRunDto,
   ArtifactDto,
   ProjectDetailDto,
   ProjectSummaryDto,
   TaskDto,
 } from "@/types/office";
-import { toIsoUtc } from "@/lib/datetime";
 
-export function toAgentDto(agent: Agent & { currentTask?: { title: string } | null }): AgentDto {
+type AgentCurrentTask = {
+  title: string;
+  projectId: string;
+  project: { name: string };
+} | null;
+
+export function toAgentDto(agent: Agent & { currentTask?: AgentCurrentTask }): AgentDto {
   return {
     id: agent.id,
     name: agent.name,
@@ -20,16 +28,22 @@ export function toAgentDto(agent: Agent & { currentTask?: { title: string } | nu
     deskZ: agent.deskZ,
     currentTaskId: agent.currentTaskId,
     currentTaskTitle: agent.currentTask?.title ?? null,
+    currentProjectId: agent.currentTask?.projectId ?? null,
+    currentProjectName: agent.currentTask?.project.name ?? null,
     updatedAt: toIsoUtc(agent.updatedAt),
   };
 }
 
-export function toProjectSummaryDto(project: Project): ProjectSummaryDto {
+export function toProjectSummaryDto(
+  project: Project,
+  openDeveloperRoles: AgentRole[] = [],
+): ProjectSummaryDto {
   return {
     id: project.id,
     name: project.name,
     description: project.description,
     currentStage: project.currentStage,
+    openDeveloperRoles,
     createdAt: toIsoUtc(project.createdAt),
     updatedAt: toIsoUtc(project.updatedAt),
   };
@@ -85,7 +99,7 @@ export function toProjectDetailDto(
   runs: AgentRun[],
 ): ProjectDetailDto {
   return {
-    ...toProjectSummaryDto(project),
+    ...toProjectSummaryDto(project, openDeveloperRoles(tasks)),
     tasks: tasks.map(toTaskDto),
     artifacts: artifacts.map(toArtifactDto),
     runs: runs.map(toAgentRunDto),

@@ -85,6 +85,59 @@ export function hasClaimableWork(
   );
 }
 
+export interface ClaimableWorkItem {
+  projectId: string;
+  projectName: string;
+  taskId: string;
+  assigneeRole: AgentRole;
+  createdAt: string;
+}
+
+export interface ClaimableWorkProject {
+  id: string;
+  name: string;
+  currentStage: WorkflowStage;
+  tasks: Array<{
+    id: string;
+    assigneeRole: AgentRole;
+    status: TaskStatus;
+    createdAt: string;
+  }>;
+}
+
+export function listClaimableWork(projects: ClaimableWorkProject[]): ClaimableWorkItem[] {
+  const items: ClaimableWorkItem[] = [];
+  for (const project of projects) {
+    if (project.currentStage === "DONE") {
+      continue;
+    }
+    for (const task of project.tasks) {
+      if (task.status !== "TODO" && task.status !== "BLOCKED") {
+        continue;
+      }
+      if (!canRoleWorkAtStage(task.assigneeRole, project.currentStage)) {
+        continue;
+      }
+      items.push({
+        projectId: project.id,
+        projectName: project.name,
+        taskId: task.id,
+        assigneeRole: task.assigneeRole,
+        createdAt: task.createdAt,
+      });
+    }
+  }
+  items.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  return items;
+}
+
+export function nextClaimableForRole(
+  role: AgentRole,
+  claimableWork: ClaimableWorkItem[],
+): ClaimableWorkItem | null {
+  return claimableWork.find((item) => item.assigneeRole === role) ?? null;
+}
+
 export function onAgentCompleted(params: {
   role: AgentRole;
   projectName: string;

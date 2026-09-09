@@ -7,17 +7,52 @@ import { prisma } from "@/lib/prisma";
 export class AgentRepository {
   constructor(private readonly db: DbClient = prisma) {}
 
-  findAll(): Promise<Array<Agent & { currentTask: { title: string } | null }>> {
+  findAll(): Promise<
+    Array<
+      Agent & {
+        currentTask: {
+          title: string;
+          projectId: string;
+          project: { name: string };
+        } | null;
+      }
+    >
+  > {
     return this.db.agent.findMany({
-      include: { currentTask: { select: { title: true } } },
+      include: {
+        currentTask: {
+          select: {
+            title: true,
+            projectId: true,
+            project: { select: { name: true } },
+          },
+        },
+      },
       orderBy: { createdAt: "asc" },
     });
   }
 
-  findById(id: string): Promise<(Agent & { currentTask: { title: string } | null }) | null> {
+  findById(id: string): Promise<
+    | (Agent & {
+        currentTask: {
+          title: string;
+          projectId: string;
+          project: { name: string };
+        } | null;
+      })
+    | null
+  > {
     return this.db.agent.findUnique({
       where: { id },
-      include: { currentTask: { select: { title: true } } },
+      include: {
+        currentTask: {
+          select: {
+            title: true,
+            projectId: true,
+            project: { select: { name: true } },
+          },
+        },
+      },
     });
   }
 

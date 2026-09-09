@@ -79,6 +79,7 @@
     "building": "กำลังทำงาน",
     "fixingBug": "กำลังแก้บั๊ก",
     "waitingBugfix": "รอแก้บั๊ก",
+    "workingOnProject": "{name}",
     "delivering": "กำลังส่งงาน",
     "deliveringBug": "กำลังส่งบั๊ก",
     "handoff": "{from} กำลังเดินส่งงานให้ {to}",

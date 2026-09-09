@@ -2,14 +2,16 @@
 
 import { useTranslations } from "next-intl";
 import type { ReactElement } from "react";
-import { hasClaimableWork } from "@/domain/workflow";
 import { isDeveloperFixingBugs } from "@/domain/handoff";
+import { nextClaimableForRole } from "@/domain/workflow";
 import { statusColor } from "@/lib/client-api";
-import type { AgentDto, ProjectDetailDto } from "@/types/office";
+import type { AgentDto, ClaimableWorkDto, ProjectDetailDto } from "@/types/office";
 
 interface AgentRosterProps {
   agents: AgentDto[];
   project: ProjectDetailDto | null;
+  claimableWork: ClaimableWorkDto[];
+  deliveryAgentIds: string[];
   selectedAgentId: string | null;
   onSelectAgent: (agentId: string) => void;
 }
@@ -17,10 +19,13 @@ interface AgentRosterProps {
 export function AgentRoster({
   agents,
   project,
+  claimableWork,
+  deliveryAgentIds,
   selectedAgentId,
   onSelectAgent,
 }: AgentRosterProps): ReactElement {
   const t = useTranslations();
+  const delivering = new Set(deliveryAgentIds);
 
   return (
     <nav
@@ -29,19 +34,24 @@ export function AgentRoster({
     >
       {agents.map((agent) => {
         const ready =
-          project !== null &&
-          project.currentStage !== "DONE" &&
           agent.status === "IDLE" &&
-          hasClaimableWork(agent.role, project.currentStage, project.tasks);
+          !delivering.has(agent.id) &&
+          nextClaimableForRole(agent.role, claimableWork) !== null;
         const fixingBug = isDeveloperFixingBugs(agent.role, project);
         const building = agent.status === "WORKING" && !fixingBug;
-        const statusLabel = fixingBug
-          ? agent.status === "WORKING"
-            ? t("hud.fixingBug")
-            : t("hud.waitingBugfix")
-          : building
-            ? t("hud.building")
-            : t(`status.${agent.status}`);
+        const walking = delivering.has(agent.id);
+        const statusLabel = walking
+          ? t("hud.delivering")
+          : fixingBug
+            ? agent.status === "WORKING"
+              ? t("hud.fixingBug")
+              : t("hud.waitingBugfix")
+            : building
+              ? t("hud.building")
+              : t(`status.${agent.status}`);
+        const projectLabel = agent.currentProjectName
+          ? t("hud.workingOnProject", { name: agent.currentProjectName })
+          : null;
         return (
         <button
           key={agent.id}
@@ -69,7 +79,11 @@ export function AgentRoster({
           <span>
             <span className="flex items-center gap-1.5 text-xs font-semibold">
               {agent.name}
-              {fixingBug ? (
+              {walking ? (
+                <span className="rounded bg-amber-400/15 px-1 py-0.5 text-[8px] font-bold text-amber-200">
+                  {t("hud.delivering")}
+                </span>
+              ) : fixingBug ? (
                 <span className="rounded bg-red-400/15 px-1 py-0.5 text-[8px] font-bold text-red-300">
                   {agent.status === "WORKING" ? t("hud.fixingBug") : t("hud.waitingBugfix")}
                 </span>
@@ -84,7 +98,7 @@ export function AgentRoster({
               ) : null}
             </span>
             <span className="hidden text-[9px] text-slate-400 lg:block">
-              {t(`roles.${agent.role}`)}
+              {projectLabel ?? t(`roles.${agent.role}`)}
             </span>
           </span>
         </button>

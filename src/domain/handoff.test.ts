@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   completionSceneTargets,
+  createHandoffs,
   developmentQaSenders,
   handoffTargetsForCompletion,
   isDeveloperFixingBugs,
   isReworkPhase,
   sameOriginDeliveries,
 } from "@/domain/handoff";
+import type { AgentDto, AgentRole, ProjectSummaryDto } from "@/types/office";
 
 test("sequential roles hand work to the correct next desk", () => {
   assert.deepEqual(
@@ -141,3 +143,78 @@ test("only frontend and backend with open rework tasks are fixing bugs", () => {
     false,
   );
 });
+
+test("development completion only walks to QA for the project that reached QA", () => {
+  const agents = [
+    mockAgent("pixel", "FRONTEND_DEVELOPER"),
+    mockAgent("nexus", "BACKEND_DEVELOPER"),
+    mockAgent("quest", "QA_TESTER"),
+  ];
+  const handoffs = createHandoffs(
+    {
+      agents,
+      projects: [
+        mockProject("alpha", "QA"),
+        mockProject("beta", "DEVELOPMENT"),
+      ],
+    },
+    [
+      {
+        id: "run-alpha",
+        projectId: "alpha",
+        agentId: "nexus",
+        taskId: "t-alpha",
+        status: "SUCCEEDED",
+        errorMessage: null,
+        startedAt: "2026-01-01T00:00:00.000Z",
+        finishedAt: "2026-01-01T00:00:04.000Z",
+        createdAt: "2026-01-01T00:00:04.000Z",
+      },
+      {
+        id: "run-beta",
+        projectId: "beta",
+        agentId: "nexus",
+        taskId: "t-beta",
+        status: "SUCCEEDED",
+        errorMessage: null,
+        startedAt: "2026-01-01T00:00:01.000Z",
+        finishedAt: "2026-01-01T00:00:05.000Z",
+        createdAt: "2026-01-01T00:00:05.000Z",
+      },
+    ],
+  );
+
+  assert.deepEqual(
+    handoffs.map((item) => `${item.fromAgentId}->${item.toAgentId}`),
+    ["pixel->quest", "nexus->quest"],
+  );
+});
+
+function mockAgent(id: string, role: AgentRole): AgentDto {
+  return {
+    id,
+    name: id,
+    role,
+    status: "IDLE",
+    deskX: 0,
+    deskY: 0,
+    deskZ: 0,
+    currentTaskId: null,
+    currentTaskTitle: null,
+    currentProjectId: null,
+    currentProjectName: null,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function mockProject(id: string, currentStage: ProjectSummaryDto["currentStage"]): ProjectSummaryDto {
+  return {
+    id,
+    name: id,
+    description: id,
+    currentStage,
+    openDeveloperRoles: [],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
