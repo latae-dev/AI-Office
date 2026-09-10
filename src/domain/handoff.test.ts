@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   completionSceneTargets,
+  concurrentDeliveryGroups,
+  createApprovalHandoffs,
   createHandoffs,
   developmentQaSenders,
   handoffTargetsForCompletion,
   isDeveloperFixingBugs,
   isReworkPhase,
+  openDeveloperRoles,
   sameOriginDeliveries,
 } from "@/domain/handoff";
 import type { AgentDto, AgentRole, ProjectSummaryDto } from "@/types/office";
@@ -26,6 +29,39 @@ test("architect delivers work to both development desks", () => {
   assert.deepEqual(
     handoffTargetsForCompletion("ARCHITECT", "DEVELOPMENT", false),
     ["FRONTEND_DEVELOPER", "BACKEND_DEVELOPER"],
+  );
+});
+
+test("approved deliverables trigger handoff after the decision", () => {
+  const handoffs = createApprovalHandoffs(
+    {
+      agents: [
+        mockAgent("nova", "PRODUCT_MANAGER"),
+        mockAgent("lumen", "UX_UI_DESIGNER"),
+      ],
+      projects: [mockProject("project", "DESIGN")],
+    },
+    [
+      {
+        id: "approval",
+        projectId: "project",
+        taskId: "task",
+        artifactId: "artifact",
+        role: "PRODUCT_MANAGER",
+        stage: "SPECIFICATION",
+        status: "APPROVED",
+        feedback: null,
+        version: 1,
+        decidedAt: "2026-01-01T00:00:05.000Z",
+        createdAt: "2026-01-01T00:00:01.000Z",
+        updatedAt: "2026-01-01T00:00:05.000Z",
+      },
+    ],
+  );
+
+  assert.deepEqual(
+    handoffs.map((handoff) => `${handoff.fromAgentId}->${handoff.toAgentId}`),
+    ["nova->lumen"],
   );
 });
 
@@ -95,6 +131,20 @@ test("same-origin deliveries keep QA walking to every rework desk", () => {
   );
 });
 
+test("different agents can deliver concurrently while preserving each queue", () => {
+  const groups = concurrentDeliveryGroups([
+    { id: "a1", kind: "HANDOFF" as const, fromAgentId: "a", toAgentId: "x" },
+    { id: "a2", kind: "HANDOFF" as const, fromAgentId: "a", toAgentId: "y" },
+    { id: "b1", kind: "HANDOFF" as const, fromAgentId: "b", toAgentId: "z" },
+    { id: "a3", kind: "HANDOFF" as const, fromAgentId: "a", toAgentId: "z" },
+  ]);
+
+  assert.deepEqual(
+    groups.map((group) => group.map((handoff) => handoff.id)),
+    [["a1", "a2"], ["b1"]],
+  );
+});
+
 test("rework phase is only after a QA report with open developer tasks", () => {
   assert.equal(
     isReworkPhase({
@@ -119,6 +169,28 @@ test("rework phase is only after a QA report with open developer tasks", () => {
       tasks: [{ assigneeRole: "QA_TESTER", status: "TODO" }],
     }),
     false,
+  );
+  assert.equal(
+    isReworkPhase({
+      currentStage: "DEVELOPMENT",
+      artifacts: [{ type: "QA_REPORT" }],
+      tasks: [
+        {
+          assigneeRole: "FRONTEND_DEVELOPER",
+          status: "CHANGES_REQUESTED",
+        },
+      ],
+    }),
+    false,
+  );
+  assert.deepEqual(
+    openDeveloperRoles([
+      {
+        assigneeRole: "FRONTEND_DEVELOPER",
+        status: "CHANGES_REQUESTED",
+      },
+    ]),
+    [],
   );
 });
 
@@ -214,6 +286,7 @@ function mockProject(id: string, currentStage: ProjectSummaryDto["currentStage"]
     description: id,
     currentStage,
     openDeveloperRoles: [],
+    pendingApprovalCount: 0,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };

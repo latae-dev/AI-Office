@@ -39,7 +39,7 @@ export class DeliveryService {
     if (!project) {
       throw new AppError(404, "errors.projectNotFound");
     }
-    const artifacts = await artifactRepository().findByProject(projectId);
+    const artifacts = await artifactRepository().findApprovedByProject(projectId);
     return collectDeliveryFiles(artifacts);
   }
 }

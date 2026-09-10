@@ -7,6 +7,7 @@ const ONBOARDING_DISMISSED_KEY = "aioffice.onboarding.dismissed";
 import { useLocale, useTranslations } from "next-intl";
 import { AgentPanel } from "@/components/hud/agent-panel";
 import { AgentRoster } from "@/components/hud/agent-roster";
+import { ApprovalPanel } from "@/components/hud/approval-panel";
 import { CameraToolbar } from "@/components/hud/camera-toolbar";
 import { ProjectPanel, type ProjectShelf } from "@/components/hud/project-panel";
 import { TopBar } from "@/components/hud/top-bar";
@@ -26,7 +27,9 @@ export function OfficeExperience(): ReactElement {
   const [projectId, setProjectId] = useState<string | undefined>(undefined);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [cameraView, setCameraView] = useState<CameraView>("OVERVIEW");
-  const [mobilePanel, setMobilePanel] = useState<"projects" | "agent" | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<
+    "projects" | "agent" | "approvals" | null
+  >(null);
   const [projectShelf, setProjectShelf] = useState<ProjectShelf>("active");
   const [onboardingDismissed, setOnboardingDismissed] = useState(
     () =>
@@ -40,15 +43,23 @@ export function OfficeExperience(): ReactElement {
     live,
     activeHandoff,
     activeDelivery,
+    activeDeliveries,
     deliveryAgentIds,
     completeHandoff,
   } = useOfficeStream(projectId);
-  useWorkflowPipeline(snapshot, deliveryAgentIds);
+  const pipelineErrorKey = useWorkflowPipeline(snapshot, deliveryAgentIds);
 
   const selectedAgent = useMemo(
     () => snapshot?.agents.find((agent) => agent.id === selectedAgentId) ?? null,
     [snapshot, selectedAgentId],
   );
+  const hasPendingApproval =
+    (snapshot?.selectedProject?.pendingApprovalCount ?? 0) > 0;
+  const pendingReviewCount =
+    snapshot?.projects.reduce(
+      (total, project) => total + project.pendingApprovalCount,
+      0,
+    ) ?? 0;
   const handoffAgents = useMemo(() => {
     if (!activeHandoff || !snapshot) {
       return null;
@@ -89,6 +100,9 @@ export function OfficeExperience(): ReactElement {
     const selected = snapshot?.projects.find((project) => project.id === selectedProjectId);
     if (selected?.currentStage === "DONE") {
       setProjectShelf("archive");
+    } else if ((selected?.pendingApprovalCount ?? 0) > 0) {
+      setProjectShelf("review");
+      setMobilePanel("approvals");
     } else {
       setProjectShelf("active");
     }
@@ -142,11 +156,13 @@ export function OfficeExperience(): ReactElement {
         agents={snapshot.agents}
         selectedAgentId={selectedAgentId}
         cameraView={cameraView}
-        activeHandoff={activeHandoff}
-        activeDelivery={activeDelivery}
+        activeDeliveries={activeDeliveries}
         selectedProject={snapshot.selectedProject}
         onHandoffComplete={(handoffId) => {
-          if (activeHandoff?.id === handoffId && activeHandoff.kind === "ARCHIVE") {
+          const completedHandoff = activeDeliveries
+            .flat()
+            .find((handoff) => handoff.id === handoffId);
+          if (completedHandoff?.kind === "ARCHIVE") {
             openArchive();
           }
           completeHandoff(handoffId);
@@ -235,13 +251,17 @@ export function OfficeExperience(): ReactElement {
         />
       </div>
       <div className="pointer-events-none absolute bottom-4 right-4 z-20 hidden md:block">
-        <AgentPanel
-          key={selectedAgent?.id ?? "no-agent"}
-          agent={selectedAgent}
-          project={snapshot.selectedProject}
-          llmConfigured={snapshot.llmConfigured}
-          llmMode={snapshot.llmMode}
-        />
+        {hasPendingApproval && snapshot.selectedProject ? (
+          <ApprovalPanel project={snapshot.selectedProject} />
+        ) : (
+          <AgentPanel
+            key={selectedAgent?.id ?? "no-agent"}
+            agent={selectedAgent}
+            project={snapshot.selectedProject}
+            llmConfigured={snapshot.llmConfigured}
+            llmMode={snapshot.llmMode}
+          />
+        )}
       </div>
       <div
         className={`absolute bottom-16 left-1/2 z-20 -translate-x-1/2 md:hidden lg:bottom-20 lg:flex ${
@@ -261,6 +281,9 @@ export function OfficeExperience(): ReactElement {
         <WorkflowHud
           currentStage={snapshot.selectedProject?.currentStage ?? null}
           projectName={snapshot.selectedProject?.name ?? null}
+          pendingApprovalCount={
+            snapshot.selectedProject?.pendingApprovalCount ?? 0
+          }
         />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center md:hidden">
@@ -283,9 +306,14 @@ export function OfficeExperience(): ReactElement {
             llmMode={snapshot.llmMode}
           />
         ) : null}
+        {mobilePanel === "approvals" &&
+        hasPendingApproval &&
+        snapshot.selectedProject ? (
+          <ApprovalPanel project={snapshot.selectedProject} />
+        ) : null}
       </div>
       <nav
-        className="pointer-events-auto absolute inset-x-4 bottom-3 z-40 grid grid-cols-2 gap-2 rounded-2xl border border-cyan-300/15 bg-[#050a16]/90 p-1.5 shadow-[0_20px_70px_rgba(2,8,23,0.8)] backdrop-blur-xl md:hidden"
+        className="pointer-events-auto absolute inset-x-4 bottom-3 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-cyan-300/15 bg-[#050a16]/90 p-1.5 shadow-[0_20px_70px_rgba(2,8,23,0.8)] backdrop-blur-xl md:hidden"
         aria-label={t("hud.mobileNavigation")}
       >
         <button
@@ -314,14 +342,44 @@ export function OfficeExperience(): ReactElement {
         >
           {t("hud.team")}
         </button>
+        <button
+          type="button"
+          disabled={pendingReviewCount === 0}
+          aria-pressed={
+            mobilePanel === "approvals" ||
+            (mobilePanel === "projects" && projectShelf === "review")
+          }
+          className={`rounded-xl px-3 py-2 text-xs font-medium disabled:opacity-35 ${
+            mobilePanel === "approvals" ||
+            (mobilePanel === "projects" && projectShelf === "review")
+              ? "bg-gradient-to-r from-amber-400/20 to-orange-400/10 text-amber-100"
+              : "text-slate-300"
+          }`}
+          onClick={() => {
+            if (hasPendingApproval) {
+              setMobilePanel((current) =>
+                current === "approvals" ? null : "approvals",
+              );
+              return;
+            }
+            setProjectShelf("review");
+            setMobilePanel((current) =>
+              current === "projects" ? null : "projects",
+            );
+          }}
+        >
+          {t("approval.mobileTab", {
+            count: pendingReviewCount,
+          })}
+        </button>
       </nav>
-      {errorKey ? (
+      {errorKey || pipelineErrorKey ? (
         <p
           className="absolute left-1/2 top-24 z-30 -translate-x-1/2 rounded-lg bg-orange-500/20 px-3 py-1 text-xs text-orange-100"
           role="status"
           aria-live="polite"
         >
-          {t(errorKey)}
+          {t(errorKey ?? pipelineErrorKey ?? "errors.internal")}
         </p>
       ) : null}
     </div>

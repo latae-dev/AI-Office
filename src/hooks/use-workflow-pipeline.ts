@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { nextClaimableForRole } from "@/domain/workflow";
 import { startAgentRun } from "@/lib/client-api";
 import type { OfficeSnapshotDto } from "@/types/office";
@@ -10,7 +10,8 @@ const inFlightTasks = new Set<string>();
 export function useWorkflowPipeline(
   snapshot: OfficeSnapshotDto | null,
   deliveryAgentIds: string[],
-): void {
+): string | null {
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const llmConfigured = snapshot?.llmConfigured ?? false;
   const claimableKey =
     snapshot?.claimableWork.map((item) => `${item.taskId}:${item.createdAt}`).join("|") ?? "";
@@ -41,9 +42,14 @@ export function useWorkflowPipeline(
         continue;
       }
       inFlightTasks.add(key);
-      void startAgentRun(work.projectId, agent.id).catch(() => {
-        inFlightTasks.delete(key);
-      });
+      void startAgentRun(work.projectId, agent.id)
+        .then(() => setErrorKey(null))
+        .catch((error: unknown) => {
+          inFlightTasks.delete(key);
+          setErrorKey(error instanceof Error ? error.message : "errors.internal");
+        });
     }
   }, [agentKey, claimableKey, deliveryKey, deliveryAgentIds, llmConfigured, snapshot]);
+
+  return errorKey;
 }

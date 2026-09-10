@@ -2,6 +2,7 @@ import {
   AgentRole,
   AgentRunStatus,
   AgentStatus,
+  ApprovalStatus,
   ArtifactType,
   PrismaClient,
   TaskStatus,
@@ -79,6 +80,95 @@ async function main(): Promise<void> {
       "Internal leave request form for employees, with manager review status and a simple request list.",
   });
 
+  await seedPendingApprovalProject(agentByRole, {
+    name: "Customer Feedback Portal",
+    description: "A feedback portal whose product specification is waiting for operator review.",
+  });
+
+  await seedChangesRequestedProject(agentByRole, {
+    name: "Inventory Dashboard Revision",
+    description: "A product specification was returned with concrete revision feedback.",
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "Design Review Cafe Menu",
+    description: "Approved product spec is waiting for UX review.",
+    completedRoles: [AgentRole.PRODUCT_MANAGER],
+    pendingRole: AgentRole.UX_UI_DESIGNER,
+    currentStage: WorkflowStage.DESIGN,
+    pendingStage: WorkflowStage.DESIGN,
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "Architecture Review Inventory API",
+    description: "Approved spec and UI are waiting for architecture review.",
+    completedRoles: [AgentRole.PRODUCT_MANAGER, AgentRole.UX_UI_DESIGNER],
+    pendingRole: AgentRole.ARCHITECT,
+    currentStage: WorkflowStage.ARCHITECTURE,
+    pendingStage: WorkflowStage.ARCHITECTURE,
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "Frontend Review Booking Form",
+    description: "Backend is already approved. Frontend deliverable is waiting for review.",
+    completedRoles: [
+      AgentRole.PRODUCT_MANAGER,
+      AgentRole.UX_UI_DESIGNER,
+      AgentRole.ARCHITECT,
+      AgentRole.BACKEND_DEVELOPER,
+    ],
+    pendingRole: AgentRole.FRONTEND_DEVELOPER,
+    currentStage: WorkflowStage.DEVELOPMENT,
+    pendingStage: WorkflowStage.DEVELOPMENT,
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "Backend Review Booking API",
+    description: "Frontend is already approved. Backend deliverable is waiting for review.",
+    completedRoles: [
+      AgentRole.PRODUCT_MANAGER,
+      AgentRole.UX_UI_DESIGNER,
+      AgentRole.ARCHITECT,
+      AgentRole.FRONTEND_DEVELOPER,
+    ],
+    pendingRole: AgentRole.BACKEND_DEVELOPER,
+    currentStage: WorkflowStage.DEVELOPMENT,
+    pendingStage: WorkflowStage.DEVELOPMENT,
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "QA Review Pass Candidate",
+    description: "Approved frontend and backend are waiting for a passing QA report review.",
+    completedRoles: [
+      AgentRole.PRODUCT_MANAGER,
+      AgentRole.UX_UI_DESIGNER,
+      AgentRole.ARCHITECT,
+      AgentRole.FRONTEND_DEVELOPER,
+      AgentRole.BACKEND_DEVELOPER,
+    ],
+    pendingRole: AgentRole.QA_TESTER,
+    currentStage: WorkflowStage.QA,
+    pendingStage: WorkflowStage.QA,
+    qaReportCount: 1,
+  });
+
+  await seedPendingAfterApprovedSteps(agentByRole, {
+    name: "QA Review Fail Candidate",
+    description: "Approved delivery is waiting for operator review of a failing QA report.",
+    completedRoles: [
+      AgentRole.PRODUCT_MANAGER,
+      AgentRole.UX_UI_DESIGNER,
+      AgentRole.ARCHITECT,
+      AgentRole.FRONTEND_DEVELOPER,
+      AgentRole.BACKEND_DEVELOPER,
+    ],
+    pendingRole: AgentRole.QA_TESTER,
+    currentStage: WorkflowStage.QA,
+    pendingStage: WorkflowStage.QA,
+    qaFail: true,
+    reworkRoles: [AgentRole.FRONTEND_DEVELOPER],
+  });
+
   await seedReworkProject(agentByRole, {
     name: "ส่งบั๊กให้ Frontend",
     description: "QA found a UI confirmation bug. Only Pixel needs to rework the frontend.",
@@ -143,7 +233,7 @@ async function seedCompletedProject(
     });
 
     const artifactType: ArtifactType = artifactTypeForRole(step.role);
-    await prisma.artifact.create({
+    const artifact = await prisma.artifact.create({
       data: {
         projectId: project.id,
         taskId: task.id,
@@ -151,6 +241,18 @@ async function seedCompletedProject(
         type: artifactType,
         title,
         content: generateMockCompletion(step.role, input.name, { qaReportCount: 1 }),
+      },
+    });
+    await prisma.approvalRequest.create({
+      data: {
+        projectId: project.id,
+        taskId: task.id,
+        artifactId: artifact.id,
+        role: step.role,
+        stage: step.stage,
+        status: ApprovalStatus.APPROVED,
+        version: 1,
+        decidedAt: artifact.createdAt,
       },
     });
 
@@ -206,7 +308,7 @@ async function seedReworkProject(
       },
     });
 
-    await prisma.artifact.create({
+    const artifact = await prisma.artifact.create({
       data: {
         projectId: project.id,
         taskId: task.id,
@@ -217,6 +319,18 @@ async function seedReworkProject(
           step.role === AgentRole.QA_TESTER
             ? failQaReport(input.name, input.reworkRoles)
             : generateMockCompletion(step.role, input.name, { qaReportCount: 0 }),
+      },
+    });
+    await prisma.approvalRequest.create({
+      data: {
+        projectId: project.id,
+        taskId: task.id,
+        artifactId: artifact.id,
+        role: step.role,
+        stage: step.stage,
+        status: ApprovalStatus.APPROVED,
+        version: 1,
+        decidedAt: artifact.createdAt,
       },
     });
 
@@ -294,6 +408,253 @@ async function seedActiveProject(
       description: input.description,
       stage: WorkflowStage.INTAKE,
       status: TaskStatus.TODO,
+      assigneeRole: AgentRole.PRODUCT_MANAGER,
+    },
+  });
+}
+
+async function seedPendingApprovalProject(
+  agentByRole: Map<AgentRole, { id: string; role: AgentRole }>,
+  input: { name: string; description: string },
+): Promise<void> {
+  const existing = await prisma.project.findFirst({ where: { name: input.name } });
+  if (existing) {
+    return;
+  }
+  const agent = agentByRole.get(AgentRole.PRODUCT_MANAGER);
+  if (!agent) {
+    throw new Error("Missing seeded product manager");
+  }
+  const project = await prisma.project.create({
+    data: {
+      name: input.name,
+      description: input.description,
+      currentStage: WorkflowStage.SPECIFICATION,
+    },
+  });
+  const task = await prisma.task.create({
+    data: {
+      projectId: project.id,
+      title: `${input.name} - Product spec`,
+      description: input.description,
+      stage: WorkflowStage.INTAKE,
+      status: TaskStatus.REVIEW_PENDING,
+      assigneeRole: AgentRole.PRODUCT_MANAGER,
+      assigneeId: agent.id,
+      version: 1,
+    },
+  });
+  const artifact = await prisma.artifact.create({
+    data: {
+      projectId: project.id,
+      taskId: task.id,
+      agentId: agent.id,
+      type: ArtifactType.SPEC,
+      title: task.title,
+      content: generateMockCompletion(AgentRole.PRODUCT_MANAGER, input.name, {
+        qaReportCount: 0,
+      }),
+    },
+  });
+  await prisma.approvalRequest.create({
+    data: {
+      projectId: project.id,
+      taskId: task.id,
+      artifactId: artifact.id,
+      role: AgentRole.PRODUCT_MANAGER,
+      stage: WorkflowStage.SPECIFICATION,
+    },
+  });
+}
+
+async function seedPendingAfterApprovedSteps(
+  agentByRole: Map<AgentRole, { id: string; role: AgentRole }>,
+  input: {
+    name: string;
+    description: string;
+    completedRoles: AgentRole[];
+    pendingRole: AgentRole;
+    currentStage: WorkflowStage;
+    pendingStage: WorkflowStage;
+    qaReportCount?: number;
+    qaFail?: boolean;
+    reworkRoles?: Array<typeof AgentRole.FRONTEND_DEVELOPER | typeof AgentRole.BACKEND_DEVELOPER>;
+  },
+): Promise<void> {
+  await prisma.project.deleteMany({ where: { name: input.name } });
+
+  const project = await prisma.project.create({
+    data: {
+      name: input.name,
+      description: input.description,
+      currentStage: input.currentStage,
+    },
+  });
+
+  for (const role of input.completedRoles) {
+    const step = COMPLETED_WORK.find((item) => item.role === role);
+    const agent = agentByRole.get(role);
+    if (!step || !agent) {
+      throw new Error(`Missing completed seed step for ${role}`);
+    }
+    await createCompletedWork(project.id, agent, step, input.name, input.description, {
+      qaReportCount: input.qaReportCount ?? 0,
+    });
+  }
+
+  const pendingStep = COMPLETED_WORK.find((item) => item.role === input.pendingRole);
+  const pendingAgent = agentByRole.get(input.pendingRole);
+  if (!pendingStep || !pendingAgent) {
+    throw new Error(`Missing pending seed step for ${input.pendingRole}`);
+  }
+
+  const title = `${input.name} - ${pendingStep.titleSuffix}`;
+  const task = await prisma.task.create({
+    data: {
+      projectId: project.id,
+      title,
+      description: input.description,
+      stage: pendingStep.stage,
+      status: TaskStatus.REVIEW_PENDING,
+      assigneeRole: input.pendingRole,
+      assigneeId: pendingAgent.id,
+      version: 1,
+    },
+  });
+  const artifact = await prisma.artifact.create({
+    data: {
+      projectId: project.id,
+      taskId: task.id,
+      agentId: pendingAgent.id,
+      type: artifactTypeForRole(input.pendingRole),
+      title,
+      content: input.qaFail
+        ? failQaReport(input.name, input.reworkRoles ?? [AgentRole.FRONTEND_DEVELOPER])
+        : generateMockCompletion(input.pendingRole, input.name, {
+            qaReportCount: input.qaReportCount ?? 0,
+          }),
+    },
+  });
+  await prisma.approvalRequest.create({
+    data: {
+      projectId: project.id,
+      taskId: task.id,
+      artifactId: artifact.id,
+      role: input.pendingRole,
+      stage: input.pendingStage,
+    },
+  });
+}
+
+async function createCompletedWork(
+  projectId: string,
+  agent: { id: string; role: AgentRole },
+  step: { role: AgentRole; stage: WorkflowStage; titleSuffix: string },
+  projectName: string,
+  description: string,
+  options: { qaReportCount: number },
+): Promise<void> {
+  const title = `${projectName} - ${step.titleSuffix}`;
+  const task = await prisma.task.create({
+    data: {
+      projectId,
+      title,
+      description,
+      stage: step.stage,
+      status: TaskStatus.DONE,
+      assigneeRole: step.role,
+      assigneeId: agent.id,
+      version: 1,
+    },
+  });
+  const artifact = await prisma.artifact.create({
+    data: {
+      projectId,
+      taskId: task.id,
+      agentId: agent.id,
+      type: artifactTypeForRole(step.role),
+      title,
+      content: generateMockCompletion(step.role, projectName, options),
+    },
+  });
+  await prisma.approvalRequest.create({
+    data: {
+      projectId,
+      taskId: task.id,
+      artifactId: artifact.id,
+      role: step.role,
+      stage: step.stage,
+      status: ApprovalStatus.APPROVED,
+      version: 1,
+      decidedAt: artifact.createdAt,
+    },
+  });
+}
+
+async function seedChangesRequestedProject(
+  agentByRole: Map<AgentRole, { id: string; role: AgentRole }>,
+  input: { name: string; description: string },
+): Promise<void> {
+  const existing = await prisma.project.findFirst({ where: { name: input.name } });
+  if (existing) {
+    return;
+  }
+  const agent = agentByRole.get(AgentRole.PRODUCT_MANAGER);
+  if (!agent) {
+    throw new Error("Missing seeded product manager");
+  }
+  const feedback = "Clarify measurable success criteria and the out-of-scope inventory actions.";
+  const project = await prisma.project.create({
+    data: {
+      name: input.name,
+      description: input.description,
+      currentStage: WorkflowStage.SPECIFICATION,
+    },
+  });
+  const rejectedTask = await prisma.task.create({
+    data: {
+      projectId: project.id,
+      title: `${input.name} - Product spec`,
+      description: input.description,
+      stage: WorkflowStage.INTAKE,
+      status: TaskStatus.CHANGES_REQUESTED,
+      assigneeRole: AgentRole.PRODUCT_MANAGER,
+      assigneeId: agent.id,
+      version: 2,
+    },
+  });
+  const artifact = await prisma.artifact.create({
+    data: {
+      projectId: project.id,
+      taskId: rejectedTask.id,
+      agentId: agent.id,
+      type: ArtifactType.SPEC,
+      title: rejectedTask.title,
+      content: generateMockCompletion(AgentRole.PRODUCT_MANAGER, input.name, {
+        qaReportCount: 0,
+      }),
+    },
+  });
+  const decidedAt = new Date();
+  await prisma.approvalRequest.create({
+    data: {
+      projectId: project.id,
+      taskId: rejectedTask.id,
+      artifactId: artifact.id,
+      role: AgentRole.PRODUCT_MANAGER,
+      stage: WorkflowStage.SPECIFICATION,
+      status: ApprovalStatus.CHANGES_REQUESTED,
+      feedback,
+      version: 1,
+      decidedAt,
+    },
+  });
+  await prisma.task.create({
+    data: {
+      projectId: project.id,
+      title: `${input.name} - Revise product spec`,
+      description: `Review feedback:\n${feedback}`,
+      stage: WorkflowStage.SPECIFICATION,
       assigneeRole: AgentRole.PRODUCT_MANAGER,
     },
   });

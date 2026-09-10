@@ -7,11 +7,13 @@ import { toIsoUtc } from "@/lib/datetime";
 import { getLlmMode } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { agentRepository } from "@/repositories/agent-repository";
+import { approvalRepository } from "@/repositories/approval-repository";
 import { artifactRepository } from "@/repositories/artifact-repository";
 import { agentRunRepository } from "@/repositories/agent-run-repository";
 import {
   toAgentDto,
   toAgentRunDto,
+  toApprovalRequestDto,
   toProjectDetailDto,
   toProjectSummaryDto,
 } from "@/repositories/mappers";
@@ -25,11 +27,20 @@ type ActiveOfficeTask = Task & {
 
 export class OfficeService {
   async snapshot(projectId?: string): Promise<OfficeSnapshotDto> {
-    const [agents, projects, activeTasks, recentSucceededRuns] = await Promise.all([
+    const [
+      agents,
+      projects,
+      activeTasks,
+      recentSucceededRuns,
+      pendingApprovals,
+      recentDecidedApprovals,
+    ] = await Promise.all([
       agentRepository().findAll(),
       projectRepository().findAll(),
       taskRepository().findActiveOfficeTasks(),
       agentRunRepository().findRecentSucceeded(),
+      approvalRepository().findPending(),
+      approvalRepository().findRecentDecided(),
     ]);
 
     const selectedId = projectId ?? projects[0]?.id;
@@ -40,15 +51,21 @@ export class OfficeService {
     const selectedProject = selectedId ? await this.projectDetail(selectedId) : null;
     const llmMode = getLlmMode();
     const rolesByProject = openDeveloperRolesByProject(activeTasks);
+    const pendingByProject = countPendingByProject(pendingApprovals);
 
     return {
       agents: agents.map(toAgentDto),
       projects: projects.map((project) =>
-        toProjectSummaryDto(project, rolesByProject.get(project.id) ?? []),
+        toProjectSummaryDto(
+          project,
+          rolesByProject.get(project.id) ?? [],
+          pendingByProject.get(project.id) ?? 0,
+        ),
       ),
       selectedProject,
       claimableWork: listClaimableWork(groupClaimableProjects(activeTasks)),
       recentSucceededRuns: recentSucceededRuns.map(toAgentRunDto),
+      recentDecidedApprovals: recentDecidedApprovals.map(toApprovalRequestDto),
       llmConfigured: llmMode !== "unconfigured",
       llmMode,
     };
@@ -60,14 +77,25 @@ export class OfficeService {
       throw new AppError(404, "errors.projectNotFound");
     }
 
-    const [tasks, artifacts, runs] = await Promise.all([
+    const [tasks, artifacts, runs, approvals] = await Promise.all([
       taskRepository().findByProject(projectId),
       artifactRepository().findByProject(projectId),
       agentRunRepository().findRecentByProject(projectId),
+      approvalRepository().findByProject(projectId),
     ]);
 
-    return toProjectDetailDto(project, tasks, artifacts, runs);
+    return toProjectDetailDto(project, tasks, artifacts, runs, approvals);
   }
+}
+
+function countPendingByProject(
+  approvals: Array<{ projectId: string }>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const approval of approvals) {
+    counts.set(approval.projectId, (counts.get(approval.projectId) ?? 0) + 1);
+  }
+  return counts;
 }
 
 function openDeveloperRolesByProject(tasks: ActiveOfficeTask[]): Map<string, AgentRole[]> {
@@ -100,6 +128,7 @@ function groupClaimableProjects(tasks: ActiveOfficeTask[]): ClaimableWorkProject
     project.tasks.push({
       id: task.id,
       assigneeRole: task.assigneeRole,
+      stage: task.stage,
       status: task.status,
       createdAt: toIsoUtc(task.createdAt),
     });

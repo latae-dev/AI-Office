@@ -16,9 +16,20 @@ export interface CreateArtifactData {
 export class ArtifactRepository {
   constructor(private readonly db: DbClient = prisma) {}
 
+  findById(id: string): Promise<Artifact | null> {
+    return this.db.artifact.findUnique({ where: { id } });
+  }
+
   findByProject(projectId: string): Promise<Artifact[]> {
     return this.db.artifact.findMany({
       where: { projectId },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  findApprovedByProject(projectId: string): Promise<Artifact[]> {
+    return this.db.artifact.findMany({
+      where: { projectId, approval: { status: "APPROVED" } },
       orderBy: { createdAt: "asc" },
     });
   }
@@ -27,9 +38,9 @@ export class ArtifactRepository {
     return this.db.artifact.create({ data });
   }
 
-  findLatest(projectId: string, type: ArtifactType): Promise<Artifact | null> {
+  findLatestApproved(projectId: string, type: ArtifactType): Promise<Artifact | null> {
     return this.db.artifact.findFirst({
-      where: { projectId, type },
+      where: { projectId, type, approval: { status: "APPROVED" } },
       orderBy: { createdAt: "desc" },
     });
   }

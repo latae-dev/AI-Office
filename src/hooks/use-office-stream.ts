@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createHandoffs, sameOriginDeliveries } from "@/domain/handoff";
+import {
+  concurrentDeliveryGroups,
+  createApprovalHandoffs,
+  sameOriginDeliveries,
+} from "@/domain/handoff";
 import { fetchOfficeSnapshot } from "@/lib/client-api";
 import type { AgentDto, AgentHandoff, OfficeSnapshotDto } from "@/types/office";
 
@@ -12,6 +16,7 @@ interface OfficeStreamState {
   live: boolean;
   activeHandoff: AgentHandoff | null;
   activeDelivery: AgentHandoff[];
+  activeDeliveries: AgentHandoff[][];
   deliveryAgentIds: string[];
   completeHandoff: (handoffId: string) => void;
 }
@@ -27,11 +32,13 @@ export function useOfficeStream(projectId: string | undefined): OfficeStreamStat
   const acceptSnapshot = useCallback((data: OfficeSnapshotDto): void => {
     const previous = latestSnapshot.current;
     if (previous) {
-      const seenRunIds = new Set(previous.recentSucceededRuns.map((run) => run.id));
-      const newSuccessfulRuns = data.recentSucceededRuns.filter(
-        (run) => !seenRunIds.has(run.id),
+      const seenApprovalIds = new Set(
+        previous.recentDecidedApprovals.map((approval) => approval.id),
       );
-      const nextHandoffs = createHandoffs(data, newSuccessfulRuns);
+      const newDecisions = data.recentDecidedApprovals.filter(
+        (approval) => !seenApprovalIds.has(approval.id),
+      );
+      const nextHandoffs = createApprovalHandoffs(data, newDecisions);
       if (nextHandoffs.length > 0) {
         setHandoffs((current) => {
           const existingIds = new Set(current.map((handoff) => handoff.id));
@@ -127,6 +134,10 @@ export function useOfficeStream(projectId: string | undefined): OfficeStreamStat
     () => [...new Set(handoffs.map((handoff) => handoff.fromAgentId))],
     [handoffs],
   );
+  const activeDeliveries = useMemo(
+    () => concurrentDeliveryGroups(playableHandoffs),
+    [playableHandoffs],
+  );
 
   return {
     snapshot,
@@ -135,6 +146,7 @@ export function useOfficeStream(projectId: string | undefined): OfficeStreamStat
     live,
     activeHandoff: playableHandoffs[0] ?? null,
     activeDelivery: sameOriginDeliveries(playableHandoffs),
+    activeDeliveries,
     deliveryAgentIds,
     completeHandoff,
   };

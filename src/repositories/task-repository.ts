@@ -38,11 +38,21 @@ export class TaskRepository {
     });
   }
 
-  findClaimable(projectId: string, assigneeRole: AgentRole): Promise<Task | null> {
+  findClaimable(
+    projectId: string,
+    assigneeRole: AgentRole,
+    stage: WorkflowStage,
+  ): Promise<Task | null> {
     return this.db.task.findFirst({
       where: {
         projectId,
         assigneeRole,
+        stage: {
+          in:
+            assigneeRole === "PRODUCT_MANAGER" && stage === "SPECIFICATION"
+              ? ["INTAKE", "SPECIFICATION"]
+              : [stage],
+        },
         status: { in: ["TODO", "BLOCKED"] },
       },
       orderBy: { createdAt: "asc" },
@@ -54,7 +64,7 @@ export class TaskRepository {
       where: {
         projectId,
         assigneeRole,
-        status: { not: "DONE" },
+        status: { in: ["TODO", "IN_PROGRESS", "BLOCKED", "REVIEW_PENDING"] },
       },
     });
   }

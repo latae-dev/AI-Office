@@ -167,6 +167,11 @@ export function AgentPanel({
             <p className="text-xs font-medium text-white">
               {t(`artifactTypes.${latestArtifact.type}`)}
             </p>
+            {latestArtifact.approvalStatus ? (
+              <p className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200/80">
+                {t(`approval.status.${latestArtifact.approvalStatus}`)}
+              </p>
+            ) : null}
             <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-white/8 bg-black/40 p-2.5 text-[11px] text-slate-200">
               {latestArtifact.content}
             </pre>
@@ -263,6 +268,14 @@ function getDisabledReasonKey(params: {
   }
   if (project.currentStage === "DONE") {
     return "errors.projectDone";
+  }
+  if (
+    project.approvals.some(
+      (approval) =>
+        approval.role === agent.role && approval.status === "PENDING",
+    )
+  ) {
+    return "errors.approvalPending";
   }
   if (!hasClaimableWork(agent.role, project.currentStage, project.tasks)) {
     return canRoleWorkAtStage(agent.role, project.currentStage)

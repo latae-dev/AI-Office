@@ -1,13 +1,17 @@
 import "server-only";
 
-import { reviewDelivery } from "@/domain/qa-review";
-import { canRoleWorkAtStage, artifactTypeForRole, onAgentCompleted, stageWhenAgentStarts } from "@/domain/workflow";
+import {
+  artifactTypeForRole,
+  canRoleWorkAtStage,
+  stageWhenAgentStarts,
+} from "@/domain/workflow";
 import { isLlmConfigured } from "@/lib/env";
 import { nowUtc } from "@/lib/datetime";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { agentRepository } from "@/repositories/agent-repository";
+import { approvalRepository } from "@/repositories/approval-repository";
 import { artifactRepository } from "@/repositories/artifact-repository";
 import { agentRunRepository } from "@/repositories/agent-run-repository";
 import { toAgentRunDto, toArtifactDto } from "@/repositories/mappers";
@@ -30,18 +34,24 @@ export class OrchestratorService {
     const claimed = await this.claimWork(input);
 
     try {
-      const artifacts = await artifactRepository().findByProject(input.projectId);
+      const artifacts = await artifactRepository().findApprovedByProject(
+        input.projectId,
+      );
       const content = await llmService.complete({
         role: claimed.role,
         projectName: claimed.projectName,
-        qaReportCount: artifacts.filter((artifact) => artifact.type === "QA_REPORT").length,
+        qaReportCount: artifacts.filter(
+          (artifact) => artifact.type === "QA_REPORT",
+        ).length,
         systemPrompt: systemPromptForRole(claimed.role),
         userPrompt: userPromptForRole(claimed.role, {
           projectName: claimed.projectName,
           projectDescription: claimed.projectDescription,
           taskTitle: claimed.taskTitle,
           taskDescription: claimed.taskDescription,
-          artifacts: artifacts.map(toArtifactDto),
+          artifacts: artifacts.map((artifact) =>
+            toArtifactDto(artifact, "APPROVED"),
+          ),
         }),
       });
 
@@ -101,7 +111,7 @@ export class OrchestratorService {
         throw new AppError(409, "errors.stageNotReady");
       }
 
-      const task = await tasks.findClaimable(project.id, agent.role);
+      const task = await tasks.findClaimable(project.id, agent.role, project.currentStage);
       if (!task) {
         throw new AppError(409, "errors.noClaimableTask");
       }
@@ -139,6 +149,7 @@ export class OrchestratorService {
         taskId: task.id,
         taskTitle: task.title,
         taskDescription: task.description,
+        stage: nextStage,
       };
     });
   }
@@ -149,11 +160,12 @@ export class OrchestratorService {
       const projects = projectRepository(tx);
       const tasks = taskRepository(tx);
       const artifacts = artifactRepository(tx);
+      const approvals = approvalRepository(tx);
       const runs = agentRunRepository(tx);
 
       await projects.lockById(claimed.projectId);
 
-      await artifacts.create({
+      const artifact = await artifacts.create({
         projectId: claimed.projectId,
         taskId: claimed.taskId,
         agentId: claimed.agentId,
@@ -162,42 +174,14 @@ export class OrchestratorService {
         content: claimed.content,
       });
 
-      await tasks.updateStatus(claimed.taskId, "DONE");
-
-      const frontendOpen = await tasks.findOpenByRole(
-        claimed.projectId,
-        "FRONTEND_DEVELOPER",
-      );
-      const backendOpen = await tasks.findOpenByRole(
-        claimed.projectId,
-        "BACKEND_DEVELOPER",
-      );
-      const qa = await this.reviewQaIfNeeded(claimed, artifacts);
-
-      const completion = onAgentCompleted({
+      await tasks.updateStatus(claimed.taskId, "REVIEW_PENDING");
+      await approvals.create({
+        projectId: claimed.projectId,
+        taskId: claimed.taskId,
+        artifactId: artifact.id,
         role: claimed.role,
-        projectName: claimed.projectName,
-        development: {
-          frontendDone: frontendOpen === null,
-          backendDone: backendOpen === null,
-        },
-        qa,
+        stage: claimed.stage,
       });
-
-      await projects.updateStage(claimed.projectId, completion.nextStage);
-
-      for (const command of completion.createTasks) {
-        const existing = await tasks.findOpenByRole(claimed.projectId, command.assigneeRole);
-        if (!existing) {
-          await tasks.create({
-            projectId: claimed.projectId,
-            title: command.title,
-            description: command.description,
-            stage: command.stage,
-            assigneeRole: command.assigneeRole,
-          });
-        }
-      }
 
       await agents.updateStatus(claimed.agentId, "IDLE", null);
       return runs.update(claimed.runId, {
@@ -229,39 +213,6 @@ export class OrchestratorService {
     }
   }
 
-  private async reviewQaIfNeeded(
-    claimed: ClaimedWork & { content: string },
-    artifacts: ReturnType<typeof artifactRepository>,
-  ): Promise<
-    | {
-        passed: boolean;
-        reworkRoles: Array<"FRONTEND_DEVELOPER" | "BACKEND_DEVELOPER">;
-        errorLog: string;
-        failCount: number;
-      }
-    | undefined
-  > {
-    if (claimed.role !== "QA_TESTER") {
-      return undefined;
-    }
-
-    const allArtifacts = await artifacts.findByProject(claimed.projectId);
-    const latest = (type: (typeof allArtifacts)[number]["type"]): string =>
-      allArtifacts.filter((artifact) => artifact.type === type).at(-1)?.content ?? "";
-    const review = reviewDelivery({
-      frontendContent: latest("FRONTEND_CODE"),
-      backendContent: latest("BACKEND_CODE"),
-      architectureContent: latest("ARCHITECTURE"),
-      qaReport: claimed.content,
-    });
-
-    return {
-      passed: review.passed,
-      reworkRoles: review.reworkRoles,
-      errorLog: review.errorLog,
-      failCount: allArtifacts.filter((artifact) => artifact.type === "QA_REPORT").length,
-    };
-  }
 }
 
 interface ClaimedWork {
@@ -274,6 +225,7 @@ interface ClaimedWork {
   taskId: string;
   taskTitle: string;
   taskDescription: string;
+  stage: import("@/types/office").WorkflowStage;
 }
 
 type ClaimedWorkRole = Parameters<typeof systemPromptForRole>[0];

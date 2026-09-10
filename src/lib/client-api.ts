@@ -1,4 +1,10 @@
-import type { AgentRole, AgentStatus, OfficeSnapshotDto } from "@/types/office";
+import type {
+  AgentRole,
+  AgentStatus,
+  ApprovalDecisionAction,
+  ApprovalRequestDto,
+  OfficeSnapshotDto,
+} from "@/types/office";
 
 export async function readApiData<T>(response: Response): Promise<T> {
   const payload: unknown = await response.json();
@@ -42,6 +48,27 @@ export async function startAgentRun(projectId: string, agentId: string): Promise
     body: JSON.stringify({ projectId, agentId }),
   });
   await readApiData(response);
+}
+
+export async function decideApproval(input: {
+  approvalId: string;
+  action: ApprovalDecisionAction;
+  expectedVersion: number;
+  feedback?: string;
+}): Promise<ApprovalRequestDto> {
+  const response = await fetch(
+    `/api/approvals/${encodeURIComponent(input.approvalId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: input.action,
+        expectedVersion: input.expectedVersion,
+        feedback: input.feedback,
+      }),
+    },
+  );
+  return readApiData<ApprovalRequestDto>(response);
 }
 
 export async function downloadProjectDelivery(projectId: string): Promise<void> {

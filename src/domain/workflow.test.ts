@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_QA_REWORKS } from "@/domain/qa-review";
 import {
   canRoleWorkAtStage,
   hasClaimableWork,
   listClaimableWork,
   nextClaimableForRole,
-  onAgentCompleted,
+  onApprovalGranted,
+  revisionTaskForApproval,
   stageWhenAgentStarts,
 } from "@/domain/workflow";
 
@@ -22,11 +22,11 @@ test("starting product work makes the specification stage visible", () => {
   assert.equal(stageWhenAgentStarts("PRODUCT_MANAGER", "SPECIFICATION"), "SPECIFICATION");
 });
 
-test("architecture completion creates both development tasks", () => {
-  const result = onAgentCompleted({
+test("approved architecture creates both development tasks", () => {
+  const result = onApprovalGranted({
     role: "ARCHITECT",
     projectName: "Portal",
-    development: { frontendDone: false, backendDone: false },
+    development: { frontendApproved: false, backendApproved: false },
   });
 
   assert.equal(result.nextStage, "DEVELOPMENT");
@@ -36,45 +36,49 @@ test("architecture completion creates both development tasks", () => {
   );
 });
 
-test("development waits until both frontend and backend are done", () => {
-  const waiting = onAgentCompleted({
+test("development waits until both frontend and backend are approved", () => {
+  const waiting = onApprovalGranted({
     role: "FRONTEND_DEVELOPER",
     projectName: "Portal",
-    development: { frontendDone: false, backendDone: false },
+    development: { frontendApproved: false, backendApproved: false },
   });
   assert.equal(waiting.nextStage, "DEVELOPMENT");
   assert.equal(waiting.createTasks.length, 0);
 
-  const readyForQa = onAgentCompleted({
+  const readyForQa = onApprovalGranted({
     role: "BACKEND_DEVELOPER",
     projectName: "Portal",
-    development: { frontendDone: true, backendDone: false },
+    development: { frontendApproved: true, backendApproved: false },
   });
   assert.equal(readyForQa.nextStage, "QA");
   assert.equal(readyForQa.createTasks[0]?.assigneeRole, "QA_TESTER");
 });
 
-test("QA completion closes the workflow", () => {
-  const result = onAgentCompleted({
+test("approved passing QA closes the workflow", () => {
+  const result = onApprovalGranted({
     role: "QA_TESTER",
     projectName: "Portal",
-    development: { frontendDone: true, backendDone: true },
+    development: { frontendApproved: true, backendApproved: true },
+    qa: {
+      passed: true,
+      reworkRoles: [],
+      errorLog: "",
+    },
   });
 
   assert.equal(result.nextStage, "DONE");
   assert.equal(result.createTasks.length, 0);
 });
 
-test("QA failure returns work to the named developers", () => {
-  const result = onAgentCompleted({
+test("approved QA failure returns work to the named developers", () => {
+  const result = onApprovalGranted({
     role: "QA_TESTER",
     projectName: "Portal",
-    development: { frontendDone: true, backendDone: true },
+    development: { frontendApproved: true, backendApproved: true },
     qa: {
       passed: false,
       reworkRoles: ["FRONTEND_DEVELOPER"],
       errorLog: "Missing preview/index.html",
-      failCount: 1,
     },
   });
 
@@ -86,21 +90,32 @@ test("QA failure returns work to the named developers", () => {
   assert.match(result.createTasks[0]?.description ?? "", /preview\/index\.html/);
 });
 
-test("QA stops bouncing after the rework cap", () => {
-  const result = onAgentCompleted({
+test("QA failure never closes the project automatically", () => {
+  const result = onApprovalGranted({
     role: "QA_TESTER",
     projectName: "Portal",
-    development: { frontendDone: true, backendDone: true },
+    development: { frontendApproved: true, backendApproved: true },
     qa: {
       passed: false,
       reworkRoles: ["BACKEND_DEVELOPER"],
       errorLog: "Still failing",
-      failCount: MAX_QA_REWORKS,
     },
   });
 
-  assert.equal(result.nextStage, "DONE");
-  assert.equal(result.createTasks.length, 0);
+  assert.equal(result.nextStage, "DEVELOPMENT");
+  assert.equal(result.createTasks[0]?.assigneeRole, "BACKEND_DEVELOPER");
+});
+
+test("requested changes create a revision for the same role and stage", () => {
+  const task = revisionTaskForApproval({
+    role: "UX_UI_DESIGNER",
+    stage: "DESIGN",
+    projectName: "Portal",
+    feedback: "Add an empty state.",
+  });
+  assert.equal(task.assigneeRole, "UX_UI_DESIGNER");
+  assert.equal(task.stage, "DESIGN");
+  assert.match(task.description, /Add an empty state/);
 });
 
 test("claimable work requires both stage access and an open task", () => {
@@ -129,6 +144,7 @@ test("office-wide claimable work is FIFO across projects", () => {
         {
           id: "pm-new",
           assigneeRole: "PRODUCT_MANAGER",
+          stage: "INTAKE",
           status: "TODO",
           createdAt: "2026-01-02T00:00:00.000Z",
         },
@@ -142,6 +158,7 @@ test("office-wide claimable work is FIFO across projects", () => {
         {
           id: "pm-old",
           assigneeRole: "PRODUCT_MANAGER",
+          stage: "INTAKE",
           status: "TODO",
           createdAt: "2026-01-01T00:00:00.000Z",
         },
@@ -155,12 +172,14 @@ test("office-wide claimable work is FIFO across projects", () => {
         {
           id: "ux",
           assigneeRole: "UX_UI_DESIGNER",
+          stage: "DESIGN",
           status: "TODO",
           createdAt: "2026-01-01T12:00:00.000Z",
         },
         {
           id: "pm-wrong-stage",
           assigneeRole: "PRODUCT_MANAGER",
+          stage: "INTAKE",
           status: "TODO",
           createdAt: "2026-01-01T00:00:00.000Z",
         },

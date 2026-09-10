@@ -1,4 +1,4 @@
-import { MAX_QA_REWORKS, type DevRole } from "@/domain/qa-review";
+import type { DevRole } from "@/domain/qa-review";
 import type { AgentRole, ArtifactType, TaskStatus, WorkflowStage } from "@/types/office";
 
 export const STAGE_ORDER: WorkflowStage[] = [
@@ -18,7 +18,7 @@ export interface CreateTaskCommand {
   assigneeRole: AgentRole;
 }
 
-export interface WorkflowCompletionResult {
+export interface WorkflowTransitionResult {
   nextStage: WorkflowStage;
   createTasks: CreateTaskCommand[];
 }
@@ -100,6 +100,7 @@ export interface ClaimableWorkProject {
   tasks: Array<{
     id: string;
     assigneeRole: AgentRole;
+    stage: WorkflowStage;
     status: TaskStatus;
     createdAt: string;
   }>;
@@ -118,6 +119,9 @@ export function listClaimableWork(projects: ClaimableWorkProject[]): ClaimableWo
       if (!canRoleWorkAtStage(task.assigneeRole, project.currentStage)) {
         continue;
       }
+      if (!taskMatchesProjectStage(task.assigneeRole, task.stage, project.currentStage)) {
+        continue;
+      }
       items.push({
         projectId: project.id,
         projectName: project.name,
@@ -131,6 +135,19 @@ export function listClaimableWork(projects: ClaimableWorkProject[]): ClaimableWo
   return items;
 }
 
+function taskMatchesProjectStage(
+  role: AgentRole,
+  taskStage: WorkflowStage,
+  projectStage: WorkflowStage,
+): boolean {
+  return (
+    taskStage === projectStage ||
+    (role === "PRODUCT_MANAGER" &&
+      taskStage === "INTAKE" &&
+      projectStage === "SPECIFICATION")
+  );
+}
+
 export function nextClaimableForRole(
   role: AgentRole,
   claimableWork: ClaimableWorkItem[],
@@ -138,17 +155,16 @@ export function nextClaimableForRole(
   return claimableWork.find((item) => item.assigneeRole === role) ?? null;
 }
 
-export function onAgentCompleted(params: {
+export function onApprovalGranted(params: {
   role: AgentRole;
   projectName: string;
-  development: { frontendDone: boolean; backendDone: boolean };
+  development: { frontendApproved: boolean; backendApproved: boolean };
   qa?: {
     passed: boolean;
     reworkRoles: DevRole[];
     errorLog: string;
-    failCount: number;
   };
-}): WorkflowCompletionResult {
+}): WorkflowTransitionResult {
   const { role, projectName, development, qa } = params;
 
   if (role === "PRODUCT_MANAGER") {
@@ -200,10 +216,12 @@ export function onAgentCompleted(params: {
   }
 
   if (role === "FRONTEND_DEVELOPER" || role === "BACKEND_DEVELOPER") {
-    const frontendDone = role === "FRONTEND_DEVELOPER" ? true : development.frontendDone;
-    const backendDone = role === "BACKEND_DEVELOPER" ? true : development.backendDone;
+    const frontendApproved =
+      role === "FRONTEND_DEVELOPER" ? true : development.frontendApproved;
+    const backendApproved =
+      role === "BACKEND_DEVELOPER" ? true : development.backendApproved;
 
-    if (frontendDone && backendDone) {
+    if (frontendApproved && backendApproved) {
       return {
         nextStage: "QA",
         createTasks: [
@@ -223,7 +241,7 @@ export function onAgentCompleted(params: {
     };
   }
 
-  if (qa && !qa.passed && qa.failCount < MAX_QA_REWORKS) {
+  if (qa && !qa.passed) {
     const reworkRoles =
       qa.reworkRoles.length > 0
         ? qa.reworkRoles
@@ -243,4 +261,39 @@ export function onAgentCompleted(params: {
     nextStage: "DONE",
     createTasks: [],
   };
+}
+
+export function revisionTaskForApproval(params: {
+  role: AgentRole;
+  stage: WorkflowStage;
+  projectName: string;
+  feedback: string;
+}): CreateTaskCommand {
+  return {
+    title: `${params.projectName} - Revise ${roleLabel(params.role)}`,
+    description: `Review feedback:\n${params.feedback}`,
+    stage: params.stage,
+    assigneeRole: params.role,
+  };
+}
+
+function roleLabel(role: AgentRole): string {
+  switch (role) {
+    case "PRODUCT_MANAGER":
+      return "product spec";
+    case "UX_UI_DESIGNER":
+      return "UI design";
+    case "ARCHITECT":
+      return "architecture";
+    case "FRONTEND_DEVELOPER":
+      return "frontend";
+    case "BACKEND_DEVELOPER":
+      return "backend";
+    case "QA_TESTER":
+      return "QA report";
+    default: {
+      const exhaustive: never = role;
+      return exhaustive;
+    }
+  }
 }

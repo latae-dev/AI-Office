@@ -26,8 +26,19 @@ export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
 export type CameraView = "OVERVIEW" | "WORKFLOW" | "AGENT";
 export type LlmMode = "mock" | "remote" | "unconfigured";
 
-export const TASK_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const;
+export const TASK_STATUSES = [
+  "TODO",
+  "IN_PROGRESS",
+  "BLOCKED",
+  "REVIEW_PENDING",
+  "CHANGES_REQUESTED",
+  "DONE",
+] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+
+export const APPROVAL_STATUSES = ["PENDING", "APPROVED", "CHANGES_REQUESTED"] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
+export type ApprovalDecisionAction = "APPROVE" | "REQUEST_CHANGES";
 
 export const ARTIFACT_TYPES = [
   "SPEC",
@@ -64,6 +75,7 @@ export interface ProjectSummaryDto {
   description: string;
   currentStage: WorkflowStage;
   openDeveloperRoles: AgentRole[];
+  pendingApprovalCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -98,7 +110,23 @@ export interface ArtifactDto {
   type: ArtifactType;
   title: string;
   content: string;
+  approvalStatus: ApprovalStatus | null;
   createdAt: string;
+}
+
+export interface ApprovalRequestDto {
+  id: string;
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  role: AgentRole;
+  stage: WorkflowStage;
+  status: ApprovalStatus;
+  feedback: string | null;
+  version: number;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AgentRunDto {
@@ -117,6 +145,7 @@ export interface ProjectDetailDto extends ProjectSummaryDto {
   tasks: TaskDto[];
   artifacts: ArtifactDto[];
   runs: AgentRunDto[];
+  approvals: ApprovalRequestDto[];
 }
 
 export interface OfficeSnapshotDto {
@@ -125,6 +154,7 @@ export interface OfficeSnapshotDto {
   selectedProject: ProjectDetailDto | null;
   claimableWork: ClaimableWorkDto[];
   recentSucceededRuns: AgentRunDto[];
+  recentDecidedApprovals: ApprovalRequestDto[];
   llmConfigured: boolean;
   llmMode: LlmMode;
 }

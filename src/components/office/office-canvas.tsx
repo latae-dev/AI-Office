@@ -25,8 +25,7 @@ interface OfficeCanvasProps {
   agents: AgentDto[];
   selectedAgentId: string | null;
   cameraView: CameraView;
-  activeHandoff: AgentHandoff | null;
-  activeDelivery: AgentHandoff[];
+  activeDeliveries: AgentHandoff[][];
   selectedProject: ProjectDetailDto | null;
   onHandoffComplete: (handoffId: string) => void;
   onSelectAgent: (agentId: string | null) => void;
@@ -37,8 +36,7 @@ export function OfficeCanvas({
   agents,
   selectedAgentId,
   cameraView,
-  activeHandoff,
-  activeDelivery,
+  activeDeliveries,
   selectedProject,
   onHandoffComplete,
   onSelectAgent,
@@ -58,20 +56,6 @@ export function OfficeCanvas({
       }),
     [agents],
   );
-  const deliveryStops = useMemo(() => {
-    const desks: Array<{ x: number; z: number }> = [];
-    for (const item of activeDelivery) {
-      if (!item.toAgentId) {
-        continue;
-      }
-      const target = sceneAgents.find((agent) => agent.id === item.toAgentId);
-      if (target) {
-        desks.push({ x: target.deskX, z: target.deskZ });
-      }
-    }
-    return desks;
-  }, [activeDelivery, sceneAgents]);
-  const handoffToAgent = deliveryStops[0];
   const reworkActive = selectedProject ? isReworkPhase(selectedProject) : false;
   const qaAgent = sceneAgents.find((agent) => agent.role === "QA_TESTER");
   const reworkTargets = useMemo(() => {
@@ -144,47 +128,57 @@ export function OfficeCanvas({
       />
       <OfficeRoom
         onOpenArchive={onOpenArchive}
-        archiveHighlight={activeHandoff?.kind === "ARCHIVE"}
+        archiveHighlight={activeDeliveries.some(
+          (deliveries) => deliveries[0]?.kind === "ARCHIVE",
+        )}
       />
       <MeetingTable />
-      {sceneAgents.map((agent) => (
-        <AgentStation
-          key={agent.id}
-          agent={agent}
-          selected={selectedAgentId === agent.id}
-          reducedMotion={reducedMotion}
-          handoffId={
-            activeHandoff && activeHandoff.fromAgentId === agent.id
-              ? activeHandoff.id
-              : undefined
+      {sceneAgents.map((agent) => {
+        const deliveries =
+          activeDeliveries.find(
+            (group) => group[0]?.fromAgentId === agent.id,
+          ) ?? [];
+        const handoff = deliveries[0];
+        const deliveryStops = deliveries.flatMap((delivery) => {
+          if (!delivery.toAgentId) {
+            return [];
           }
-          walkDestination={
-            activeHandoff?.fromAgentId !== agent.id
-              ? undefined
-              : activeHandoff.kind === "ARCHIVE"
+          const target = sceneAgents.find(
+            (item) => item.id === delivery.toAgentId,
+          );
+          return target ? [{ x: target.deskX, z: target.deskZ }] : [];
+        });
+        const firstStop = deliveryStops[0];
+
+        return (
+          <AgentStation
+            key={agent.id}
+            agent={agent}
+            selected={selectedAgentId === agent.id}
+            reducedMotion={reducedMotion}
+            handoffId={handoff?.id}
+            walkDestination={
+              handoff?.kind === "ARCHIVE"
                 ? { x: ARCHIVE_STATION.x, z: ARCHIVE_STATION.z, toCabinet: true }
-                : handoffToAgent
+                : firstStop
                   ? {
-                      x: handoffToAgent.x,
-                      z: handoffToAgent.z,
+                      x: firstStop.x,
+                      z: firstStop.z,
                       extraStops: deliveryStops.slice(1),
                     }
                   : undefined
-          }
-          completeHandoffIds={
-            activeHandoff?.fromAgentId === agent.id
-              ? activeDelivery.map((item) => item.id)
-              : undefined
-          }
-          reworkAlert={reworkActive && agent.role === "QA_TESTER"}
-          bugDelivery={activeHandoff?.kind === "REWORK" && activeHandoff.fromAgentId === agent.id}
-          fixingBug={isDeveloperFixingBugs(agent.role, selectedProject)}
-          onHandoffComplete={onHandoffComplete}
-          onSelect={onSelectAgent}
-          yaw={SCENE_STATIONS[agent.role].yaw}
-          idlePose={SCENE_STATIONS[agent.role].idlePose}
-        />
-      ))}
+            }
+            completeHandoffIds={deliveries.map((delivery) => delivery.id)}
+            reworkAlert={reworkActive && agent.role === "QA_TESTER"}
+            bugDelivery={handoff?.kind === "REWORK"}
+            fixingBug={isDeveloperFixingBugs(agent.role, selectedProject)}
+            onHandoffComplete={onHandoffComplete}
+            onSelect={onSelectAgent}
+            yaw={SCENE_STATIONS[agent.role].yaw}
+            idlePose={SCENE_STATIONS[agent.role].idlePose}
+          />
+        );
+      })}
       {reworkActive && qaAgent && reworkTargets.length > 0 ? (
         <BugMarkers
           reducedMotion={reducedMotion}

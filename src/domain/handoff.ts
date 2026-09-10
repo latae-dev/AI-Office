@@ -3,6 +3,7 @@ import type {
   AgentHandoff,
   AgentRole,
   AgentRunDto,
+  ApprovalRequestDto,
   ArtifactType,
   OfficeSnapshotDto,
   TaskStatus,
@@ -67,7 +68,7 @@ export function openDeveloperRoles(
     if (
       (task.assigneeRole !== "FRONTEND_DEVELOPER" &&
         task.assigneeRole !== "BACKEND_DEVELOPER") ||
-      task.status === "DONE"
+      !isActiveTaskStatus(task.status)
     ) {
       continue;
     }
@@ -119,6 +120,24 @@ export function sameOriginDeliveries<
   return batch;
 }
 
+export function concurrentDeliveryGroups<
+  T extends { fromAgentId: string; toAgentId: string | null; kind: SceneEventKind },
+>(handoffs: T[]): T[][] {
+  const activeOrigins = new Set<string>();
+  const groups: T[][] = [];
+
+  for (let index = 0; index < handoffs.length; index += 1) {
+    const handoff = handoffs[index];
+    if (!handoff || activeOrigins.has(handoff.fromAgentId)) {
+      continue;
+    }
+    activeOrigins.add(handoff.fromAgentId);
+    groups.push(sameOriginDeliveries(handoffs.slice(index)));
+  }
+
+  return groups;
+}
+
 export function handoffTargetsForCompletion(
   role: AgentRole,
   currentStage: WorkflowStage,
@@ -148,7 +167,7 @@ export function isReworkPhase(project: {
     (task) =>
       (task.assigneeRole === "FRONTEND_DEVELOPER" ||
         task.assigneeRole === "BACKEND_DEVELOPER") &&
-      task.status !== "DONE",
+      isActiveTaskStatus(task.status),
   );
 }
 
@@ -170,7 +189,16 @@ export function isDeveloperFixingBugs(
     return false;
   }
   return project.tasks.some(
-    (task) => task.assigneeRole === role && task.status !== "DONE",
+    (task) => task.assigneeRole === role && isActiveTaskStatus(task.status),
+  );
+}
+
+function isActiveTaskStatus(status: TaskStatus): boolean {
+  return (
+    status === "TODO" ||
+    status === "IN_PROGRESS" ||
+    status === "BLOCKED" ||
+    status === "REVIEW_PENDING"
   );
 }
 
@@ -249,6 +277,90 @@ export function createHandoffs(
             toAgentId: toAgent.id,
           },
         ];
+      });
+    });
+}
+
+export function createApprovalHandoffs(
+  snapshot: Pick<OfficeSnapshotDto, "agents" | "projects">,
+  approvals: ApprovalRequestDto[],
+): AgentHandoff[] {
+  return approvals
+    .filter((approval) => approval.status === "APPROVED")
+    .sort((left, right) =>
+      (left.decidedAt ?? left.updatedAt).localeCompare(
+        right.decidedAt ?? right.updatedAt,
+      ),
+    )
+    .flatMap((approval): AgentHandoff[] => {
+      const project = snapshot.projects.find(
+        (item) => item.id === approval.projectId,
+      );
+      const fromAgent = snapshot.agents.find(
+        (agent) => agent.role === approval.role,
+      );
+      if (!project || !fromAgent) {
+        return [];
+      }
+
+      if (
+        (approval.role === "FRONTEND_DEVELOPER" ||
+          approval.role === "BACKEND_DEVELOPER") &&
+        project.currentStage === "QA"
+      ) {
+        const qaAgent = snapshot.agents.find(
+          (agent) => agent.role === "QA_TESTER",
+        );
+        if (!qaAgent) {
+          return [];
+        }
+        return (["FRONTEND_DEVELOPER", "BACKEND_DEVELOPER"] as const).flatMap(
+          (role): AgentHandoff[] => {
+            const sender = snapshot.agents.find((agent) => agent.role === role);
+            return sender
+              ? [
+                  {
+                    id: `${approval.id}:${sender.id}:${qaAgent.id}`,
+                    kind: "HANDOFF",
+                    fromAgentId: sender.id,
+                    toAgentId: qaAgent.id,
+                  },
+                ]
+              : [];
+          },
+        );
+      }
+
+      const targets = completionSceneTargets(
+        approval.role,
+        project.currentStage,
+        true,
+        project.openDeveloperRoles,
+      );
+      return targets.flatMap((target): AgentHandoff[] => {
+        if (target.kind === "ARCHIVE") {
+          return [
+            {
+              id: `${approval.id}:archive`,
+              kind: "ARCHIVE",
+              fromAgentId: fromAgent.id,
+              toAgentId: null,
+            },
+          ];
+        }
+        const toAgent = snapshot.agents.find(
+          (agent) => agent.role === target.toRole,
+        );
+        return toAgent
+          ? [
+              {
+                id: `${approval.id}:${toAgent.id}`,
+                kind: target.kind,
+                fromAgentId: fromAgent.id,
+                toAgentId: toAgent.id,
+              },
+            ]
+          : [];
       });
     });
 }

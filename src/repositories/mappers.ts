@@ -1,10 +1,19 @@
-import type { Agent, AgentRun, Artifact, Project, Task } from "@prisma/client";
+import type {
+  Agent,
+  AgentRun,
+  ApprovalRequest,
+  ApprovalStatus,
+  Artifact,
+  Project,
+  Task,
+} from "@prisma/client";
 import { toIsoUtc } from "@/lib/datetime";
 import { openDeveloperRoles } from "@/domain/handoff";
 import type {
   AgentDto,
   AgentRole,
   AgentRunDto,
+  ApprovalRequestDto,
   ArtifactDto,
   ProjectDetailDto,
   ProjectSummaryDto,
@@ -37,6 +46,7 @@ export function toAgentDto(agent: Agent & { currentTask?: AgentCurrentTask }): A
 export function toProjectSummaryDto(
   project: Project,
   openDeveloperRoles: AgentRole[] = [],
+  pendingApprovalCount = 0,
 ): ProjectSummaryDto {
   return {
     id: project.id,
@@ -44,6 +54,7 @@ export function toProjectSummaryDto(
     description: project.description,
     currentStage: project.currentStage,
     openDeveloperRoles,
+    pendingApprovalCount,
     createdAt: toIsoUtc(project.createdAt),
     updatedAt: toIsoUtc(project.updatedAt),
   };
@@ -65,7 +76,10 @@ export function toTaskDto(task: Task): TaskDto {
   };
 }
 
-export function toArtifactDto(artifact: Artifact): ArtifactDto {
+export function toArtifactDto(
+  artifact: Artifact,
+  approvalStatus: ApprovalStatus | null = null,
+): ArtifactDto {
   return {
     id: artifact.id,
     projectId: artifact.projectId,
@@ -74,7 +88,25 @@ export function toArtifactDto(artifact: Artifact): ArtifactDto {
     type: artifact.type,
     title: artifact.title,
     content: artifact.content,
+    approvalStatus,
     createdAt: toIsoUtc(artifact.createdAt),
+  };
+}
+
+export function toApprovalRequestDto(approval: ApprovalRequest): ApprovalRequestDto {
+  return {
+    id: approval.id,
+    projectId: approval.projectId,
+    taskId: approval.taskId,
+    artifactId: approval.artifactId,
+    role: approval.role,
+    stage: approval.stage,
+    status: approval.status,
+    feedback: approval.feedback,
+    version: approval.version,
+    decidedAt: approval.decidedAt ? toIsoUtc(approval.decidedAt) : null,
+    createdAt: toIsoUtc(approval.createdAt),
+    updatedAt: toIsoUtc(approval.updatedAt),
   };
 }
 
@@ -97,11 +129,22 @@ export function toProjectDetailDto(
   tasks: Task[],
   artifacts: Artifact[],
   runs: AgentRun[],
+  approvals: ApprovalRequest[],
 ): ProjectDetailDto {
+  const approvalStatusByArtifactId = new Map(
+    approvals.map((approval) => [approval.artifactId, approval.status]),
+  );
   return {
-    ...toProjectSummaryDto(project, openDeveloperRoles(tasks)),
+    ...toProjectSummaryDto(
+      project,
+      openDeveloperRoles(tasks),
+      approvals.filter((approval) => approval.status === "PENDING").length,
+    ),
     tasks: tasks.map(toTaskDto),
-    artifacts: artifacts.map(toArtifactDto),
+    artifacts: artifacts.map((artifact) =>
+      toArtifactDto(artifact, approvalStatusByArtifactId.get(artifact.id) ?? null),
+    ),
     runs: runs.map(toAgentRunDto),
+    approvals: approvals.map(toApprovalRequestDto),
   };
 }

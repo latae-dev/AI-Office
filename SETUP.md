@@ -196,9 +196,16 @@ curl http://localhost:3000/api/office
 ### 5.2 ทดสอบ workflow ครบวงจร
 
 1. เปิดหน้าเว็บ → สร้างโปรเจกต์ใหม่
-2. คลิก agent ตามลำดับ workflow:
+2. ระบบจะจ่ายงานอัตโนมัติขณะหน้า Office เปิดอยู่ ตามลำดับ:
    **PM → UX → Architect → Frontend + Backend → QA**
-3. ตรวจสอบว่า artifact ถูกบันทึกและ stage ของโปรเจกต์เลื่อนตาม workflow
+3. เมื่อ agent ส่งงาน ให้เปิดคิวตรวจผลงานแล้วเลือก:
+   - **อนุมัติและส่งต่อ** — ระบบจึงเลื่อน stage และสร้างงานถัดไป
+   - **ขอแก้ไข** — ต้องระบุ feedback; ระบบสร้าง revision ให้ agent เดิม
+4. Frontend และ Backend อนุมัติแยกกันได้ แต่ QA จะเริ่มเมื่อทั้งสองชิ้นผ่านแล้ว
+5. ถ้า QA รายงาน `FAIL` ให้ยอมรับผลเพื่อส่งกลับ developer ที่เกี่ยวข้อง หรือขอให้ QA แก้รายงาน
+6. โปรเจกต์เป็น `DONE` เฉพาะเมื่อ QA รายงาน `PASS` และผู้ควบคุมอนุมัติ
+
+Artifact ทุก revision และผลตัดสินถูกเก็บไว้ในประวัติ โดย downstream prompt, preview และ ZIP ใช้เฉพาะ revision ที่อนุมัติแล้ว การอนุมัติเป็นแบบ single trusted operator; ระบบยังไม่มีบัญชีผู้ใช้หรือชื่อผู้อนุมัติ
 
 ### 5.3 รัน test
 
@@ -317,6 +324,8 @@ UPDATE "Agent" SET status = 'IDLE', "currentTaskId" = NULL;
 | เชื่อม DB ไม่ได้ | ตรวจ `DATABASE_URL`, Docker รันอยู่ (`npm run db:up`), firewall/port |
 | Migration ล้มเหลว | ตรวจว่า DB ว่างหรือ state ตรงกับ migration; ใช้ `prisma migrate deploy` ใน production |
 | Agent run ค้าง | ระบบ recover run ค้างเกิน 5 นาทีอัตโนมัติ — รีเฟรชหน้าเว็บ |
+| กดอนุมัติแล้วแจ้งว่ารายการถูกตัดสิน | SSE อาจอัปเดตช้ากว่าการกดซ้ำ ให้รอข้อมูลล่าสุดหรือรีเฟรชหน้าเว็บ |
+| Workflow ไม่เดินต่อ | ตรวจคิวรออนุมัติ และเปิดหน้า Office ไว้เพื่อให้ auto-dispatch ทำงาน |
 | หน้า 3D ช้า | ใช้ browser ที่รองรับ WebGL; ลองปิด reduced-motion ใน OS settings |
 | Mock mode ยังเปิดอยู่ | ตั้ง `LLM_MOCK_MODE=false` แล้ว restart server |
 
@@ -329,7 +338,7 @@ UPDATE "Agent" SET status = 'IDLE', "currentTaskId" = NULL;
 - VPN หรือ internal network เท่านั้น
 - Reverse proxy + Basic Auth / SSO
 - IP allowlist
-- Rate limiting ที่ gateway สำหรับ `/api/runs`
+- Rate limiting ที่ gateway สำหรับ `/api/runs` และ `/api/approvals/*`
 
 API key ของ LLM เก็บฝั่ง server เท่านั้น — ไม่ส่งไป client
 

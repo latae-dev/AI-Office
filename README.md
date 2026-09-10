@@ -13,7 +13,9 @@ Quick start:
 3. Apply schema and seed the six agents: `npm run db:migrate` then `npm run db:seed`
 4. Run the app: `npm run dev`
 
-Open [http://localhost:3000](http://localhost:3000), create a project, click an agent, and run work in workflow order: PM → UX → Architect → Frontend and Backend → QA.
+Open [http://localhost:3000](http://localhost:3000) and create a project. Agents run in workflow order: PM → UX → Architect → Frontend and Backend → QA. Every deliverable pauses in the review queue until the operator approves it or returns it to the same agent with required feedback. A QA failure can be accepted as findings and routed back to the affected developers; only an approved passing QA report completes the project.
+
+Automatic dispatch runs while the Office page is open. Approval gates are enforced by the server for both automatic and manual runs.
 
 ## Test without an external LLM
 
